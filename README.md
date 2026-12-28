@@ -9,6 +9,8 @@ Card data for the *Ascension* deckbuilding game: 1,188 card entries across 26 se
 | `ascension_all_sets_cards.xlsx` | All cards, plus tabs for a per-set summary, website errors fixed, and editions not included |
 | `ascension_all_sets_cards.csv` | The same card list as plain CSV |
 | `ascension_4th_edition_cards.csv` | Fourth Edition only (53 cards) |
+| `ascension_4th_edition_rules.md` | Short summary of the Fourth Edition rulebook, written for AI agents |
+| `SIMULATOR_HANDOFF.md` | Plan for a solo browser-based simulator, starting with the Fourth Edition (not built yet) |
 
 ## How values were chosen
 
@@ -44,12 +46,13 @@ The `Confidence` column shows which applies:
 - Storm of Souls, Rise of Vigil and Realms Unraveled are missing most copy counts. Chronicle of the Godslayer has them for 34 of 53 cards.
 - The Rat King, Rat Queen and Leprechaun theme packs and the promos have no copy counts.
 - Promos have no cost, honor value or faction. Seven of the 47 have a monster honor reward.
-- The Fourth Edition cards are marked ©2020, except one card that has no scan to check. The source site calls the set the 10th Anniversary Edition.
+- The Fourth Edition cards are marked ©2020. The Cultist is the only one without a scan, but the official rulebook pictures it with the same cost and reward. The card files still list it under typed sources. The source site calls the set the 10th Anniversary Edition.
 - Years for sets without matching scans are unchecked release years.
 - Legends, Curse of the Golden Isles, the theme packs and the promos have no year, because none could be confirmed.
 
 ## Sources
 
+- [Ascension: Fourth Edition rulebook](https://stoneblade.com/rules/Ascension_4th_Edition_Rulebook.pdf) (rules summary and Cultist check only)
 - [Ascension Game Database](https://www.ascensiongamedb.com/) (called "website" in the `Source` column)
 - [Ascension wiki on Fandom](https://ascensionthegame.fandom.com/)
 - [kyle-ip/ascension-zh-cn](https://github.com/kyle-ip/ascension-zh-cn) (called "digital game")
