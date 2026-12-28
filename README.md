@@ -15,8 +15,10 @@ Card data for the *Ascension* deckbuilding game: 1,188 card entries across 26 se
 Cards were reprinted with changed values, so evidence from the matching printing wins:
 
 1. A scan of the card from that printing
-2. Typed data for the same set
-3. Values are not carried over from another edition
+2. A scan of a later printing of the same set (used only for Chronicle of the Godslayer)
+3. Typed data for the same set
+
+Values are not carried over from another edition.
 
 The `Confidence` column shows which applies:
 
@@ -32,17 +34,19 @@ The `Confidence` column shows which applies:
 
 - **Honor Value** is the star at the bottom left of the card. Monsters have none, so what they award is in **Monster Honor Reward**.
 - **Copies in Center Deck** comes from the dots at the bottom right of the card.
-- A cost such as `3+2` with type `Runes + Power` means both must be paid.
+- A cost such as `3+2` with type `Runes + Power` means both must be paid. Other cost types include `Insight`, `Reputation` and keystones.
 - A blank means the value does not apply or was not found. Check the `Notes` column.
 
 ## Known gaps
 
 - The 2nd and 3rd Editions are left out. The only data found was a copy of the original set, with no scans.
 - Chronicle of the Godslayer was checked against a reprint marked ©2013, not a 2010 card.
-- Storm of Souls, Rise of Vigil and Realms Unraveled are missing most copy counts.
-- Promos have rules text only: no cost, honor value or faction.
-- The Fourth Edition cards are marked ©2020. The source site calls the set the 10th Anniversary Edition.
+- Storm of Souls, Rise of Vigil and Realms Unraveled are missing most copy counts. Chronicle of the Godslayer has them for 34 of 53 cards.
+- The Rat King, Rat Queen and Leprechaun theme packs and the promos have no copy counts.
+- Promos have no cost, honor value or faction. Seven of the 47 have a monster honor reward.
+- The Fourth Edition cards are marked ©2020, except one card that has no scan to check. The source site calls the set the 10th Anniversary Edition.
 - Years for sets without matching scans are unchecked release years.
+- Legends, Curse of the Golden Isles, the theme packs and the promos have no year, because none could be confirmed.
 
 ## Sources
 
