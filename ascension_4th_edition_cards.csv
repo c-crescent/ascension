@@ -1,0 +1,54 @@
+﻿Name,Faction,Type,Cost,Cost Type,Honor Value,Copies in Center Deck,Card Text,Checked Against
+Apprentice,,Hero,,,,,+1 Rune,Scan of printed card
+Militia,,Hero,,,,,+1 Power,Scan of printed card
+Mystic,,Hero,3,Runes,1,,+2 Runes,Scan of printed card
+Heavy Infantry,,Hero,2,Runes,1,,+2 Power,Scan of printed card
+Cultist,,Monster,2,Power,,,Reward: Gain 1 Honor.,Website and GitHub listing (no 4th Edition scan)
+Arha Initiate,Enlightened,Hero,1,Runes,1,3,Draw a card.,Scan of printed card
+Arha Templar,Enlightened,Hero,4,Runes,3,2,Defeat a Monster with cost 4 Power or less for free.,Scan of printed card
+Ascetic of the Lidless Eye,Enlightened,Hero,5,Runes,3,2,Draw two cards.,Scan of printed card
+Master Dhartha,Enlightened,Hero,7,Runes,4,1,Draw three cards.,Scan of printed card
+"Oziah, The Peerless",Enlightened,Hero,6,Runes,3,1,Defeat a Monster with cost 6 Power or less for free.,Scan of printed card
+Seer of the Forked Path,Enlightened,Hero,2,Runes,1,3,Draw a card. You may banish a card in the center row.,Scan of printed card
+Tablet of Time's Dawn,Enlightened,Construct,5,Runes,3,1,You may banish this Construct to take an additional turn after this one.,Scan of printed card
+Temple Librarian,Enlightened,Hero,2,Runes,1,3,"Discard a card. If you do, draw two cards.",Scan of printed card
+The All-Seeing Eye,Enlightened,Construct,6,Runes,3,1,"Once per turn, you may draw a card.",Scan of printed card
+Two-fold Askara,Enlightened,Hero,4,Runes,2,1,Copy the effect of a Hero played this turn.,Scan of printed card
+"Cetra, Weaver of Stars",Lifebound,Hero,7,Runes,4,1,Acquire a Hero without paying its cost. Place it on top of your deck.,Scan of printed card
+Druids of the Stone Circle,Lifebound,Hero,4,Runes,3,2,Acquire a Hero with cost 4 Runes or less for free. Place it on top of your deck.,Scan of printed card
+Flytrap Witch,Lifebound,Hero,5,Runes,2,2,Gain 2 Honor. Draw a card.,Scan of printed card
+Landtalker,Lifebound,Hero,6,Runes,4,1,Gain 3 Runes.,Scan of printed card
+Lifebound Initiate,Lifebound,Hero,1,Runes,1,3,Gain 1 Rune and 1 Honor.,Scan of printed card
+Runic Lycanthrope,Lifebound,Hero,3,Runes,1,2,"Gain 2 Runes. Unite: If you play or have played a Lifebound Hero this turn, gain 2 Power.",Scan of printed card
+Snapdragon,Lifebound,Construct,5,Runes,3,2,"Once per turn, gain 1 Rune. Unite: Once per turn, if have played a Lifebound Hero, gain 1 Honor.",Scan of printed card
+Wolf Shaman,Lifebound,Hero,3,Runes,1,3,Gain 1 Rune. Draw a card.,Scan of printed card
+Yggdrasil Staff,Lifebound,Construct,4,Runes,2,2,"Once per turn, gain 1 Power. Once per turn, you may spend 4 Runes to gain 3 Honor.",Scan of printed card
+Avatar Golem,Mechana,Hero,4,Runes,2,2,"Gain 2 Power. Gain 1 Honor for each faction among Constructs you control. (Factions are Enlightened, Mechana, Lifebound, and Void.)",Scan of printed card
+Burrower Mark II,Mechana,Construct,3,Runes,3,2,"Once per turn, when you play a Mechana Construct (including this one), draw a card.",Scan of printed card
+Hedron Cannon,Mechana,Construct,8,Runes,8,1,"Once per turn, gain 1 Power for each Mechana Construct you control.",Scan of printed card
+Hedron Link Device,Mechana,Construct,7,Runes,7,1,You may treat all Constructs as Mechana Constructs.,Scan of printed card
+"Kor, the Ferromancer",Mechana,Hero,3,Runes,3,1,"Gain 2 Power. If you control two or more Constructs, draw a card.",Scan of printed card
+Mechana Initiate,Mechana,Hero,1,Runes,1,3,Gain 1 Rune and 1 Power.,Scan of printed card
+Reactor Monk,Mechana,Hero,4,Runes,2,2,Gain 2 Runes. You pay 1 Rune less the next time you acquire a Construct this turn.,Scan of printed card
+Rocket Courier X-99,Mechana,Construct,4,Runes,4,2,"Once per turn, when you acquire a Mechana Construct, you may put it into your hand.",Scan of printed card
+The Grand Design,Mechana,Construct,6,Runes,6,2,"Once per turn, gain 2 Runes. You may spend it only to acquire Mechana Constructs.",Scan of printed card
+Watchmaker's Altar,Mechana,Construct,5,Runes,5,2,"Once per turn, gain 1 Rune. You may spend it only to acquire Mechana Constructs.",Scan of printed card
+Arbiter of the Precipice,Void,Hero,5,Runes,3,2,Draw two cards. Banish a card in your hand.,Scan of printed card
+Demon Slayer,Void,Hero,4,Runes,2,2,Gain 3 Power.,Scan of printed card
+"Emri, One with the Void",Void,Hero,6,Runes,4,1,Gain 4 Power.,Scan of printed card
+Muramasa,Void,Construct,7,Runes,4,1,"Once per turn, gain 3 Power.",Scan of printed card
+Shade of the Black Watch,Void,Hero,3,Runes,1,3,Gain 2 Power. You may banish a card in your hand or discard pile.,Scan of printed card
+Shadow Star,Void,Construct,3,Runes,2,2,"Once per turn, gain 1 Power.",Scan of printed card
+Spike Vixen,Void,Hero,2,Runes,1,2,Gain 1 Power. Draw a card.,Scan of printed card
+Void Initiate,Void,Hero,1,Runes,1,3,Gain 1 Rune. You may banish a card in your hand or discard pile.,Scan of printed card
+Voidthirster,Void,Construct,5,Runes,3,2,"Once per turn, gain 1 Power. The first time you defeat a Monster in the center row each turn, gain 1 Honor.",Scan of printed card
+Avatar of the Fallen,,Monster,7,Power,,1,Unbanishable. Reward: Gain 4 Honor. You may acquire or defeat any card in the center row for free.,Scan of printed card
+Corrosive Widow,,Monster,4,Power,,4,Reward: Gain 3 Honor. Each opponent must choose and destroy a Construct they control.,Scan of printed card
+Earth Tyrant,,Monster,6,Power,,2,Reward: Gain 5 Honor. Draw two cards.,Scan of printed card
+Mephit,,Monster,3,Power,,3,Reward: Gain 2 Honor. You may banish a card in the center row.,Scan of printed card
+Mistake of Creation,,Monster,4,Power,,4,Reward: Gain 4 Honor. You may banish a card in the center row and/or a card in your discard pile.,Scan of printed card
+Samael's Trickster,,Monster,3,Power,,4,Reward: Gain 2 Honor and 1 Rune.,Scan of printed card
+Sea Tyrant,,Monster,5,Power,,3,"Reward: Gain 5 Honor. If an opponent has more than one Construct, that player must destroy all but one Construct he controls.",Scan of printed card
+Tormented Soul,,Monster,3,Power,,3,Reward: Gain 2 Honor. Draw a card.,Scan of printed card
+Wind Tyrant,,Monster,5,Power,,3,Reward: Gain 3 Honor and 3 Runes.,Scan of printed card
+"Xeron, Duke of Lies",,Monster,6,Power,,1,Reward: Gain 4 Honor. Take a card at random from each opponent's hand and add those cards to your hand.,Scan of printed card

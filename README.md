@@ -1,1 +1,54 @@
 # ascension
+
+Card data for the *Ascension* deckbuilding game: 1,188 card entries across 26 sets, theme packs and promos.
+
+## Files
+
+| File | Contents |
+|---|---|
+| `ascension_all_sets_cards.xlsx` | All cards, plus tabs for a per-set summary, website errors fixed, and editions not included |
+| `ascension_all_sets_cards.csv` | The same card list as plain CSV |
+| `ascension_4th_edition_cards.csv` | Fourth Edition only (53 cards) |
+
+## How values were chosen
+
+Cards were reprinted with changed values, so evidence from the matching printing wins:
+
+1. A scan of the card from that printing
+2. Typed data for the same set
+3. Values are not carried over from another edition
+
+The `Confidence` column shows which applies:
+
+| Confidence | Cards |
+|---|---|
+| Scan of the printed card | 547 |
+| Scan of a later printing | 53 |
+| Two or more typed sources agree | 391 |
+| One typed source only | 194 |
+| Sources conflict | 3 |
+
+## Reading the columns
+
+- **Honor Value** is the star at the bottom left of the card. Monsters have none, so what they award is in **Monster Honor Reward**.
+- **Copies in Center Deck** comes from the dots at the bottom right of the card.
+- A cost such as `3+2` with type `Runes + Power` means both must be paid.
+- A blank means the value does not apply or was not found. Check the `Notes` column.
+
+## Known gaps
+
+- The 2nd and 3rd Editions are left out. The only data found was a copy of the original set, with no scans.
+- Chronicle of the Godslayer was checked against a reprint marked ©2013, not a 2010 card.
+- Storm of Souls, Rise of Vigil and Realms Unraveled are missing most copy counts.
+- Promos have rules text only: no cost, honor value or faction.
+- The Fourth Edition cards are marked ©2020. The source site calls the set the 10th Anniversary Edition.
+- Years for sets without matching scans are unchecked release years.
+
+## Sources
+
+- [Ascension Game Database](https://www.ascensiongamedb.com/) (called "website" in the `Source` column)
+- [Ascension wiki on Fandom](https://ascensionthegame.fandom.com/)
+- [kyle-ip/ascension-zh-cn](https://github.com/kyle-ip/ascension-zh-cn) (called "digital game")
+- [Fiefens/Ascension-Emulator](https://github.com/Fiefens/Ascension-Emulator) (Fourth Edition only)
+
+This is an unofficial fan project. Ascension and its card text belong to their publisher. Card images are not included.
