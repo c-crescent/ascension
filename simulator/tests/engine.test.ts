@@ -212,7 +212,7 @@ describe('illegal moves', () => {
     expect(whyIllegal(state, { type: 'defeat', card: inRow('landtalker') })).toBe('cannot be defeated');
     expect(whyIllegal(state, { type: 'acquire', card: deckCard })).toBe('not available');
     expect(whyIllegal(state, { type: 'playCard', card: inRow('landtalker') })).toBe('not in your hand');
-    expect(whyIllegal(state, { type: 'useConstruct', card: state.hand[0]! })).toMatch(/not a Construct/);
+    expect(whyIllegal(state, { type: 'useConstruct', card: state.hand[0]!, ability: 0 })).toMatch(/not a Construct/);
     expect(() => applyAction(state, { type: 'playCard', card: deckCard })).toThrow(/Illegal action/);
   });
 });

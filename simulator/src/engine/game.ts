@@ -1,14 +1,28 @@
 import { EFFECTS } from '../cards/effects.ts';
 import { CARDS } from '../data/cards.generated.ts';
 import { addLog } from './log.ts';
+import {
+  acquireCard,
+  buyable,
+  controls,
+  defeatCard,
+  isMechanaConstruct,
+  runePrice,
+  spendableRunes,
+} from './moves.ts';
 import { OPPONENTS } from './opponents.ts';
 import { shuffle } from './rng.ts';
 import type { CardId, GameResult, GameState, OpponentMode, Side } from './state.ts';
 import { cloneState, definition, HAND_SIZE, HONOR_POOL } from './state.ts';
-import { drawCards, gainHonor, refillRow, removeFrom, takeFromRow } from './zones.ts';
+import { choose, runSteps } from './steps.ts';
+import { drawCards, refillRow, removeFrom } from './zones.ts';
 
 export type Action =
-  | { type: 'playCard' | 'useConstruct' | 'acquire' | 'defeat'; card: CardId }
+  | { type: 'playCard' | 'acquire' | 'defeat'; card: CardId }
+  /** ability: index in the card's list of abilities. */
+  | { type: 'useConstruct'; card: CardId; ability: number }
+  /** Answers GameState.pending. null means choosing nothing. */
+  | { type: 'choose'; card: CardId | null }
   | { type: 'endTurn' };
 
 export function newGame(seed: number, mode: OpponentMode = 'samael'): GameState {
@@ -37,9 +51,16 @@ export function newGame(seed: number, mode: OpponentMode = 'samael'): GameState 
     played: [],
     constructs: [],
     discard: [],
-    usedConstructs: [],
     runes: 0,
+    mechanaRunes: 0,
     power: 0,
+    used: [],
+    constructDiscount: 0,
+    lifeboundBonus: 0,
+    rowMonstersDefeated: 0,
+    extraTurns: 0,
+    steps: [],
+    pending: null,
     opponentCards: [],
     honorPool: HONOR_POOL,
     honorTokens: { player: 0, opponent: 0 },
@@ -54,42 +75,53 @@ export function newGame(seed: number, mode: OpponentMode = 'samael'): GameState 
   return state;
 }
 
-/** The always-available pile this card is on top of, if any. */
-function pileOf(state: GameState, card: CardId): CardId[] | undefined {
-  return Object.values(state.piles).find((pile) => pile.at(-1) === card);
-}
-
 /** Returns why an action is not allowed, or null if it is legal. */
 export function whyIllegal(state: GameState, action: Action): string | null {
   if (state.result !== null) return 'the game is over';
+  if (action.type === 'choose') {
+    if (state.pending === null) return 'there is nothing to choose';
+    if (action.card === null) return state.pending.optional ? null : 'you must choose a card';
+    return state.pending.options.includes(action.card) ? null : 'not one of the options';
+  }
+  if (state.pending !== null) return 'a choice comes first';
   if (action.type === 'endTurn') return null;
 
   const { card } = action;
   if (action.type === 'playCard') return state.hand.includes(card) ? null : 'not in your hand';
   if (action.type === 'useConstruct') {
     if (!state.constructs.includes(card)) return 'not a Construct you control';
-    if (state.usedConstructs.includes(card)) return 'already used this turn';
-    return EFFECTS[definition(state, card).id] ? null : 'effect not built yet';
+    const ability = EFFECTS[definition(state, card).id]?.abilities?.[action.ability];
+    if (ability === undefined) return 'no such ability';
+    if (state.used.includes(`${card}:${action.ability}`)) return 'already used this turn';
+    if (ability.available && !ability.available(state)) return 'its condition is not met';
+    return (ability.runes ?? 0) <= state.runes ? null : 'not enough Runes';
   }
 
-  if (!state.row.includes(card) && pileOf(state, card) === undefined) return 'not available';
+  if (!buyable(state).includes(card)) return 'not available';
   const { cost } = definition(state, card);
   if (action.type === 'acquire') {
     if (cost === null || !('runes' in cost)) return 'cannot be acquired';
-    return cost.runes <= state.runes ? null : 'not enough Runes';
+    return runePrice(state, card) <= spendableRunes(state, card) ? null : 'not enough Runes';
   }
   if (cost === null || !('power' in cost)) return 'cannot be defeated';
   return cost.power <= state.power ? null : 'not enough Power';
 }
 
 export function legalActions(state: GameState): Action[] {
-  const available = [
-    ...state.row.filter((card) => card !== null),
-    ...Object.values(state.piles).flatMap((pile) => pile.slice(-1)),
-  ];
+  if (state.pending !== null) {
+    const choices: Action[] = state.pending.options.map((card) => ({ type: 'choose', card }));
+    return state.pending.optional ? [...choices, { type: 'choose', card: null }] : choices;
+  }
+  const available = buyable(state);
   const actions: Action[] = [
     ...state.hand.map((card) => ({ type: 'playCard' as const, card })),
-    ...state.constructs.map((card) => ({ type: 'useConstruct' as const, card })),
+    ...state.constructs.flatMap((card) =>
+      (EFFECTS[definition(state, card).id]?.abilities ?? []).map((_ability, ability) => ({
+        type: 'useConstruct' as const,
+        card,
+        ability,
+      })),
+    ),
     ...available.map((card) => ({ type: 'acquire' as const, card })),
     ...available.map((card) => ({ type: 'defeat' as const, card })),
     { type: 'endTurn' },
@@ -97,44 +129,53 @@ export function legalActions(state: GameState): Action[] {
   return actions.filter((action) => whyIllegal(state, action) === null);
 }
 
-function resolveEffect(state: GameState, card: CardId): void {
-  const effect = EFFECTS[definition(state, card).id];
-  if (effect === undefined) {
-    addLog(state, { type: 'notImplemented', card });
-    return;
-  }
-  state.runes += effect.runes ?? 0;
-  state.power += effect.power ?? 0;
-  gainHonor(state, 'player', effect.honor ?? 0);
-  drawCards(state, effect.draw ?? 0);
-}
-
 function playCard(state: GameState, card: CardId): void {
   removeFrom(state.hand, card);
   addLog(state, { type: 'play', side: 'player', card });
-  if (definition(state, card).type === 'construct') {
+  const { id, type, faction } = definition(state, card);
+
+  if (type === 'construct') {
     state.constructs.push(card);
-  } else {
-    state.played.push(card);
-    resolveEffect(state, card);
+    if (isMechanaConstruct(state, card)) {
+      for (const burrower of controls(state, 'burrower-mark-ii')) {
+        if (state.used.includes(`${burrower}:trigger`)) continue;
+        state.used.push(`${burrower}:trigger`);
+        state.steps.push({ do: 'gain', draw: 1 });
+      }
+    }
+    return;
   }
+
+  state.played.push(card);
+  if (faction === 'lifebound') {
+    state.power += state.lifeboundBonus;
+    state.lifeboundBonus = 0;
+  }
+  state.steps.push(...(EFFECTS[id]?.steps?.(state, card) ?? []));
+}
+
+function useConstruct(state: GameState, card: CardId, index: number): void {
+  const ability = EFFECTS[definition(state, card).id]!.abilities![index]!;
+  state.used.push(`${card}:${index}`);
+  addLog(state, { type: 'use', side: 'player', card });
+  state.runes -= ability.runes ?? 0;
+  state.steps.push(...ability.steps(state, card));
 }
 
 function buy(state: GameState, card: CardId): void {
-  const { cost, rewardHonor, type } = definition(state, card);
+  const { cost } = definition(state, card);
   if (cost === null) throw new Error('Card has no cost');
-  if ('runes' in cost) state.runes -= cost.runes;
-  else state.power -= cost.power;
-  addLog(state, { type: type === 'monster' ? 'defeat' : 'acquire', side: 'player', card });
-
-  if (state.row.includes(card)) takeFromRow(state, card, 'player');
-  else if (type !== 'monster') state.discard.push(pileOf(state, card)!.pop()!);
-  // A Monster outside the row is the Cultist, which never leaves.
-
-  if (type === 'monster') {
-    gainHonor(state, 'player', rewardHonor ?? 0);
-    resolveEffect(state, card);
+  if ('power' in cost) {
+    state.power -= cost.power;
+    defeatCard(state, card);
+    return;
   }
+  const price = runePrice(state, card);
+  // Spend the limited Runes first, so the flexible ones are kept.
+  const limited = isMechanaConstruct(state, card) ? Math.min(price, state.mechanaRunes) : 0;
+  state.mechanaRunes -= limited;
+  state.runes -= price - limited;
+  acquireCard(state, card, 'discard');
 }
 
 export function score(state: GameState, side: Side): number {
@@ -167,14 +208,23 @@ function endTurn(state: GameState): void {
   state.discard.push(...state.played, ...state.hand);
   state.played = [];
   state.hand = [];
-  state.usedConstructs = [];
   state.runes = 0;
+  state.mechanaRunes = 0;
   state.power = 0;
+  state.used = [];
+  state.constructDiscount = 0;
+  state.lifeboundBonus = 0;
+  state.rowMonstersDefeated = 0;
   drawCards(state, HAND_SIZE);
 
   if (finishIfPoolEmpty(state)) return;
-  OPPONENTS[state.mode].takeTurn(state);
-  if (finishIfPoolEmpty(state)) return;
+  if (state.extraTurns > 0) {
+    state.extraTurns--;
+    addLog(state, { type: 'extraTurn' });
+  } else {
+    OPPONENTS[state.mode].takeTurn(state);
+    if (finishIfPoolEmpty(state)) return;
+  }
   state.turn++;
   addLog(state, { type: 'turn' });
 }
@@ -190,9 +240,7 @@ export function applyAction(state: GameState, action: Action): GameState {
       playCard(next, action.card);
       break;
     case 'useConstruct':
-      next.usedConstructs.push(action.card);
-      addLog(next, { type: 'use', side: 'player', card: action.card });
-      resolveEffect(next, action.card);
+      useConstruct(next, action.card, action.ability);
       break;
     case 'acquire':
     case 'defeat':
@@ -201,6 +249,10 @@ export function applyAction(state: GameState, action: Action): GameState {
     case 'endTurn':
       endTurn(next);
       break;
+    case 'choose':
+      choose(next, action.card);
+      break;
   }
+  runSteps(next);
   return next;
 }

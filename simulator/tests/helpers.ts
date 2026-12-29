@@ -6,7 +6,7 @@ import type { CardId, GameState } from '../src/engine/state.ts';
 type Zone = 'deck' | 'hand' | 'played' | 'constructs' | 'discard' | 'void' | 'opponentCards';
 /** Card names by definition ID. For decks, the last one is the top card. */
 type Layout = Partial<Record<Zone | 'row' | 'centerDeck', string[]>> &
-  Partial<Pick<GameState, 'runes' | 'power' | 'honorPool' | 'honorTokens'>>;
+  Partial<Pick<GameState, 'runes' | 'mechanaRunes' | 'power' | 'honorPool' | 'honorTokens'>>;
 
 const DEFAULT_ROW = ['mephit', 'mephit', 'mephit', 'demon-slayer', 'demon-slayer', 'muramasa'];
 
@@ -40,6 +40,7 @@ export function arrange(layout: Layout): GameState {
     else state.centerDeck.push(...rest);
   }
   state.runes = layout.runes ?? 0;
+  state.mechanaRunes = layout.mechanaRunes ?? 0;
   state.power = layout.power ?? 0;
   state.honorPool = layout.honorPool ?? 50;
   state.honorTokens = layout.honorTokens ?? { player: 0, opponent: 0 };
@@ -51,7 +52,12 @@ export const names = (state: GameState, zone: readonly (CardId | null)[]) =>
   zone.map((card) => (card === null ? null : state.cards[card]!));
 
 /** Finds a card of this kind that the action could apply to. */
-export function act(state: GameState, type: Exclude<Action['type'], 'endTurn'>, id: string): GameState {
+export function act(
+  state: GameState,
+  type: 'playCard' | 'useConstruct' | 'acquire' | 'defeat',
+  id: string,
+  ability = 0,
+): GameState {
   const places = {
     playCard: state.hand,
     useConstruct: state.constructs,
@@ -60,8 +66,20 @@ export function act(state: GameState, type: Exclude<Action['type'], 'endTurn'>, 
   }[type];
   const card = places.find((place) => place != null && state.cards[place] === id);
   if (card == null) throw new Error(`${id} is not there`);
-  return applyAction(state, { type, card });
+  const action: Action = type === 'useConstruct' ? { type, card, ability } : { type, card };
+  return applyAction(state, action);
 }
+
+/** Answers the open choice with a card of this kind, or null to choose nothing. */
+export function choose(state: GameState, id: string | null): GameState {
+  if (state.pending === null) throw new Error('No choice is open');
+  const card = id === null ? null : state.pending.options.find((option) => state.cards[option] === id);
+  if (card === undefined) throw new Error(`${id} is not an option`);
+  return applyAction(state, { type: 'choose', card });
+}
+
+export const options = (state: GameState) =>
+  state.pending && names(state, state.pending.options).sort();
 
 export const endTurn = (state: GameState) => applyAction(state, { type: 'endTurn' });
 

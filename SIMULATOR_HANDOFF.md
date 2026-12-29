@@ -1,10 +1,10 @@
 # Handoff: browser-based Ascension simulator
 
-Status: steps 1 and 2 of the build order are done, in `simulator/`. A full Samael game runs in
-code, but 28 cards still need their effects (step 3, next) and there is no real interface yet.
+Status: steps 1 to 3 of the build order are done, in `simulator/`. A full Samael game runs in
+code with all 53 cards working. There is no real interface yet; that is step 4, next.
 
 Run from `simulator/`: `npm install`, then `npm run dev`, `npm test`, `npm run typecheck` or
-`npm run build`. `npm run play-game -- 7` plays seed 7 with random moves and prints the log.
+`npm run build`. `npm run play-game -- 7` plays seed 7 with a simple automatic player and prints the log.
 Each one re-imports the cards from the CSV first.
 
 Decided by the project owner: solo play only, two separate opponent modes (Samael and Nemesis), private use (not public), built in this repo.
@@ -181,13 +181,13 @@ The rules brief covers general timing. These cards test the engine most:
 | Card | What to handle |
 |---|---|
 | Watchmaker's Altar, The Grand Design | Runes usable only to acquire Mechana Constructs. Track them separately and spend them first when legal **[default]**. They cannot pay for Yggdrasil Staff |
-| Hedron Link Device | Its controller treats all Constructs as Mechana. Applies to costs, triggers and counts, so use one `isMechana(card, player)` check everywhere |
-| Reactor Monk | 1 Rune off the next Construct this turn. Several stack on that one purchase, minimum 0 **[default]** |
+| Hedron Link Device | Its controller treats all Constructs as Mechana. Applies to costs, triggers and counts, so use `isMechanaConstruct` everywhere. Constructs also keep their printed faction for Avatar Golem **[default]** |
+| Reactor Monk | 1 Rune off the next Construct this turn. Several stack on that one purchase, minimum 0. Getting a Construct for free uses them up **[default]** |
 | Burrower Mark II | Triggers on playing a Mechana Construct, including itself, once per turn |
 | Rocket Courier X-99 | Optional: an acquired Mechana Construct goes to hand instead of discard |
-| Voidthirster | Honor only for the first *center row* Monster each turn, so the Cultist does not count |
-| Two-fold Askara | Copies the effect of a Hero played this turn. With no other Hero played, nothing happens **[default]** |
-| Runic Lycanthrope, Snapdragon | Unite. "Play or have played" means the bonus can arrive after the card is played. Lycanthrope does not count itself **[default]** |
+| Voidthirster | Honor only for the first *center row* Monster each turn, so the Cultist does not count. Nothing if that Monster fell before Voidthirster was played **[default]** |
+| Two-fold Askara | Copies the effect of a Hero played this turn. With no other Hero played, nothing happens. It cannot copy another Askara **[default]** |
+| Runic Lycanthrope, Snapdragon | Unite. "Play or have played" means the bonus can arrive after the card is played. Lycanthrope does not count itself, but one copied by Two-fold Askara counts **[default]** |
 | Tablet of Time's Dawn | Banish it for an extra turn directly after this one |
 | Arha Templar, Oziah | Defeat for free, within the cost limit. The reward still applies, and the Cultist is a legal target **[default]** |
 | Cetra, Druids of the Stone Circle | The acquired Hero goes on top of the deck. Mystic and Heavy Infantry are legal targets **[default]** |
@@ -200,13 +200,18 @@ More defaults where the rulebook is silent:
 - **Honor pool:** never goes below 0. Honor gained beyond it still counts.
 - **Nothing left to refill the center deck:** leave the row slot empty **[default]**.
 
+How the engine handles effects:
+- An effect is a list of steps (`simulator/src/engine/steps.ts`). When a step needs a choice,
+  `state.pending` holds the options and `choose` is the only legal action.
+- Bonuses that react to something are automatic. "Once per turn" gains are used by the player
+  with `useConstruct`; a card can have more than one.
+
 ## Build order
 
 1. **Done.** Project setup, CSV import, card definitions, data tests.
 2. **Done.** Engine: zones, setup, turn flow, resources, acquire, defeat, row slide and refill,
    reshuffles, Samael's turn, game end and scoring. Vanilla cards only.
-3. Pending decisions, then all remaining card effects. The cards left are listed in
-   `NOT_BUILT` in `simulator/tests/effects.test.ts`; finish when it is empty.
+3. **Done.** Pending decisions, then all remaining card effects.
 4. UI: center row, always-available piles, hand, played cards, Constructs, resources,
    Honor for both sides, the opponent's next two cards, log, and decision prompts. Use text cards.
 5. Hotlinked images with the text fallback.

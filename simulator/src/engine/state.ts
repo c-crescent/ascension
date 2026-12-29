@@ -1,6 +1,7 @@
 import { CARDS } from '../data/cards.generated.ts';
 import type { CardDef } from '../data/types.ts';
 import type { LogEntry } from './log.ts';
+import type { PendingChoice, Step } from './steps.ts';
 
 /** One physical card. An index into GameState.cards. */
 export type CardId = number;
@@ -34,10 +35,24 @@ export interface GameState {
   played: CardId[];
   constructs: CardId[];
   discard: CardId[];
-  /** Constructs whose once-per-turn effect was used this turn. */
-  usedConstructs: CardId[];
   runes: number;
+  /** Runes that can only be spent to acquire Mechana Constructs. */
+  mechanaRunes: number;
   power: number;
+
+  /** Once-per-turn effects used this turn: "card:ability index" or "card:trigger". */
+  used: string[];
+  /** Runes off the next Construct acquired this turn. */
+  constructDiscount: number;
+  /** Power owed when the next Lifebound Hero is played this turn. */
+  lifeboundBonus: number;
+  rowMonstersDefeated: number;
+  extraTurns: number;
+
+  /** Effect steps still to do, next one first. */
+  steps: Step[];
+  /** While this is set, the only legal action is to choose. */
+  pending: PendingChoice | null;
 
   /** Heroes and Constructs the opponent took. */
   opponentCards: CardId[];
@@ -62,7 +77,7 @@ export function definition(state: GameState, card: CardId): CardDef {
   return found;
 }
 
-/** Copies everything a move can change. Log entries and card definitions are never edited. */
+/** Copies everything a move can change. Log entries, steps and pending choices are never edited. */
 export function cloneState(state: GameState): GameState {
   return {
     ...state,
@@ -76,7 +91,8 @@ export function cloneState(state: GameState): GameState {
     played: [...state.played],
     constructs: [...state.constructs],
     discard: [...state.discard],
-    usedConstructs: [...state.usedConstructs],
+    used: [...state.used],
+    steps: [...state.steps],
     opponentCards: [...state.opponentCards],
     honorTokens: { ...state.honorTokens },
     log: [...state.log],

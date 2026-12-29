@@ -1,9 +1,13 @@
 import { expect, it } from 'vitest';
+import type { Style } from '../scripts/random-player.ts';
 import { playRandomGame } from '../scripts/random-player.ts';
+import { CARDS } from '../src/data/cards.generated.ts';
 import { applyAction, newGame } from '../src/engine/game.ts';
 import type { GameState } from '../src/engine/state.ts';
 import { definition } from '../src/engine/state.ts';
 import { allCards } from './helpers.ts';
+
+const STYLES: readonly Style[] = ['anything', 'busy', 'saver'];
 
 /** Returns what is wrong with a state, or null. Plain checks: expect() is slow per move. */
 function problem(state: GameState): string | null {
@@ -11,9 +15,11 @@ function problem(state: GameState): string | null {
   const cards = allCards(state);
   for (const card of cards) seen[card]!++;
   if (cards.length !== 151 || seen.some((count) => count !== 1)) return 'a card was lost or duplicated';
-  if (state.runes < 0 || state.power < 0 || state.honorPool < 0) return 'a resource is negative';
+  if (state.runes < 0 || state.mechanaRunes < 0 || state.power < 0 || state.honorPool < 0) return 'a resource is negative';
   const tokens = state.honorTokens.player + state.honorTokens.opponent;
   if (state.honorPool !== Math.max(0, 50 - tokens)) return 'the Honor Pool does not add up';
+  if (state.pending === null && state.steps.length > 0) return 'an effect was left unfinished';
+  if (state.pending?.options.length === 0) return 'a choice has no options';
   if (state.row.length !== 6) return 'the row does not have 6 slots';
   if (state.row.includes(null) && state.centerDeck.length + state.void.length > 0) return 'the row was not refilled';
   const center = [...state.centerDeck, ...state.void, ...state.row.filter((card) => card !== null)];
@@ -22,20 +28,28 @@ function problem(state: GameState): string | null {
 }
 
 it('plays 1,000 random games without breaking a rule', () => {
+  const seen = new Set<string>();
   for (let seed = 0; seed < 1000; seed++) {
     let move = 0;
-    const { state } = playRandomGame(seed, seed % 2 === 0, (current, action) => {
+    const { state } = playRandomGame(seed, STYLES[seed % 3]!, (current, action) => {
       move++;
       const found = problem(current);
       if (found) throw new Error(`Seed ${seed}, move ${move} (${JSON.stringify(action)}): ${found}`);
     });
     expect(state.result).not.toBeNull();
+    for (const entry of state.log) {
+      if ('card' in entry && 'side' in entry && entry.side === 'player' && entry.type !== 'acquire') {
+        seen.add(definition(state, entry.card).id);
+      }
+    }
   }
+  // The games really exercise the cards: each was played or defeated at least once.
+  expect(CARDS.filter((card) => !seen.has(card.id)).map((card) => card.id)).toEqual([]);
 }, 60_000);
 
 it('gives the same game for the same seed and moves, even through JSON', () => {
   for (let seed = 0; seed < 20; seed++) {
-    const { state, actions } = playRandomGame(seed, false);
+    const { state, actions } = playRandomGame(seed, STYLES[seed % 3]!);
     let replay = newGame(seed);
     for (const action of actions) replay = applyAction(JSON.parse(JSON.stringify(replay)), action);
     expect(replay).toEqual(state);
@@ -45,7 +59,7 @@ it('gives the same game for the same seed and moves, even through JSON', () => {
 it('never changes the state it is given', () => {
   let before = newGame(3);
   let copy = JSON.stringify(before);
-  playRandomGame(3, false, (after) => {
+  playRandomGame(3, 'saver', (after) => {
     expect(JSON.stringify(before)).toBe(copy);
     before = after;
     copy = JSON.stringify(after);
