@@ -1,5 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
-import { ALL_SETS, isPlayable, SETS } from '../data/sets.ts';
+import { ALL_SETS, isPlayable, SETS, SUGGESTED_SETS } from '../data/sets.ts';
 import type { SetId } from '../data/types.ts';
 import type { OpponentMode } from '../engine/state.ts';
 import { HONOR_POOL, HONOR_POOLS } from '../engine/state.ts';
@@ -10,15 +10,16 @@ import { PicturesContext, PicturesDialog, usePictureStore } from './Pictures.tsx
 import { loadImageSetting, saveImageSetting } from './images.ts';
 
 const SAVE_KEY = 'ascension-simulator';
-const SETS_KEY = 'ascension-simulator-sets';
+/** 2: a choice made before 0.4 is not read, so everyone starts from the new suggestion once. */
+const SETS_KEY = 'ascension-simulator-sets-2';
 
-/** The sets chosen last time, or all of them for a first game. */
+/** The sets chosen last time, or the suggested ones for a first game. */
 function loadSets(): readonly SetId[] {
   try {
     const sets: unknown = JSON.parse(localStorage.getItem(SETS_KEY) ?? 'null');
-    return isPlayable(sets) ? sets : ALL_SETS;
+    return isPlayable(sets) ? sets : SUGGESTED_SETS;
   } catch {
-    return ALL_SETS;
+    return SUGGESTED_SETS;
   }
 }
 
@@ -26,7 +27,7 @@ function saveSets(sets: readonly SetId[]): void {
   try {
     localStorage.setItem(SETS_KEY, JSON.stringify(sets));
   } catch {
-    // The next game then suggests every set again.
+    // The next game then suggests the usual sets again.
   }
 }
 
@@ -55,6 +56,8 @@ function save(session: Session): boolean {
 const SET_NOTES: Readonly<Record<SetId, string>> = {
   'fourth-edition': 'The base game. Always included.',
   'return-of-the-fallen': 'Adds 65 cards, some with a Fate: an effect that happens when they enter the center row.',
+  'storm-of-souls': 'Adds 101 cards. Events change the rules for a while, and Trophies wait in front of you until you use them.',
+  eternal: 'Adds up to 63 cards. A card that another set also has is not added twice: it uses its Eternal version.',
 };
 
 interface NewGameProps {

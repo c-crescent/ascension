@@ -1,23 +1,36 @@
 import { EFFECTS } from '../cards/effects.ts';
 import type { CardType } from '../data/types.ts';
-import { addLog } from './log.ts';
+import { addLog, logEventEffect } from './log.ts';
 import {
   acquireCard,
   banishCard,
+  banishTrophy,
   buy,
   buyable,
   canBanish,
   defeatCard,
+  destroyConstruct,
   isMechanaConstruct,
+  leavePlay,
+  moveAcquired,
   moveDefeated,
   neighborsOf,
+  powerCost,
   whyUnaffordable,
 } from './moves.ts';
-import { OPPONENTS, opponentTakes } from './opponents.ts';
+import { nemesisActs, OPPONENTS, opponentTakes, savior } from './opponents.ts';
 import { finishIfPoolEmpty } from './score.ts';
 import type { CardId, GameState } from './state.ts';
 import { definition } from './state.ts';
-import { drawCards, fillDeck, gainHonor, removeFrom } from './zones.ts';
+import { currentEvent, drawCards, drawFromCenter, fillDeck, gainHonor, refillRow, removeFrom } from './zones.ts';
+
+export interface Gain {
+  runes?: number;
+  mechanaRunes?: number;
+  power?: number;
+  honor?: number;
+  draw?: number;
+}
 
 /**
  * One piece of a card effect. Steps are plain data, so a game can be saved while an effect
@@ -27,11 +40,21 @@ export type Step = {
   /** Set on a step that is part of a Fate: the card whose Fate it is. */
   fateOf?: CardId;
 } & (
-  | { do: 'gain'; runes?: number; mechanaRunes?: number; power?: number; honor?: number; draw?: number }
-  | { do: 'discount'; runes: number }
+  | ({ do: 'gain' } & Gain)
+  /** on: a Construct, if left out. */
+  | { do: 'discount'; runes: number; on?: 'mechana' | 'hero' }
+  | { do: 'discountMonster'; power: number }
+  | { do: 'heroesForHonor' }
+  /** For the next Lifebound Hero. */
+  | { do: 'waitForUnite'; gain: Gain }
+  /** For the next Mystic or Heavy Infantry. */
+  | { do: 'waitForHelper'; honor: number }
+  /** by may put a Hero acquired this turn on top of the deck, or turn Runes into Honor. */
+  | { do: 'waitForHero' | 'waitForTrade'; by: CardId }
+  | { do: 'spend'; runes: number }
   /** power: once, for the next Lifebound Hero. honor: for every one from now on. */
   | { do: 'waitForLifebound'; power?: number; honor?: number }
-  | { do: 'waitForMonster'; honor: number }
+  | { do: 'waitForMonster'; honor?: number; runes?: number }
   | { do: 'allMechana' }
   /** Takes Honor tokens from an opponent who has more than the player. */
   | { do: 'steal'; amount: number }
@@ -42,40 +65,74 @@ export type Step = {
       optional: boolean;
       /** Only these cards. */
       among?: readonly CardId[];
+      type?: CardType;
+      /** Power if it comes from the hand. */
+      handPower?: number;
+      /** The player then takes a Hero worth up to this much more Honor than the banished card. */
+      heroWorth?: number;
       /** Follows if a card is banished. */
       then?: readonly Step[];
       /** Honor if the banished card is a Monster. */
       monsterHonor?: number;
     }
-  | { do: 'discardToDraw'; draw: number }
+  /** orEnlightened: another card has to follow, unless this one is Enlightened. */
+  | { do: 'discardToDraw'; draw: number; orEnlightened?: true }
+  /** Arha Rising: one of the cards just discarded may come back. */
+  | { do: 'returnDiscarded'; cards: readonly CardId[] }
+  /** Puts a Construct in play into the discard pile. */
+  | { do: 'destroy'; mechana?: true; optional: boolean; then: readonly Step[] }
+  | { do: 'destroyThis'; card: CardId }
+  /** Puts a Construct in play into the hand. except: not this one. */
+  | { do: 'pickUp'; mechana?: true; except?: CardId; optional: boolean }
+  | { do: 'heroToDeck' }
+  | { do: 'putUnder'; card: CardId }
+  | { do: 'peek' | 'topToDiscard' }
+  | { do: 'returnPrime'; card: CardId }
+  /** Banishes a Hero played this turn, if it is still there. */
+  | { do: 'banishPlayed'; card: CardId; then: readonly Step[] }
+  /** Fist of the Dragon. defeatNow: the Monster that turned up. */
+  | { do: 'defeatNext' }
+  | { do: 'defeatNow'; card: CardId }
+  /** Samael, Eternal Sinner. The revealed cards wait in the Void, where they end up anyway. */
+  | { do: 'revealCenter'; count: number }
+  | { do: 'takeRevealed'; cards: readonly CardId[] }
+  | { do: 'banishEvent'; by: CardId }
+  /** Up to this many Trophies, one at a time. */
+  | { do: 'trophyFromVoid'; upTo: number }
   | {
       do: 'takeFree';
       types: readonly CardType[];
       /** Only this card, by definition ID. */
       only?: string;
       maxCost?: number;
+      maxHonor?: number;
       from: 'row' | 'rowOrPiles' | 'piles';
       to: 'discard' | 'deckTop' | 'hand';
       optional: boolean;
     }
   | { do: 'copyHero'; source: CardId }
+  /** The same for a Hero in the center row. */
+  | { do: 'copyFromRow'; source: CardId }
   /** Pays for a card in the Void, as though it were in the center row. */
   | { do: 'buyFromVoid'; type: CardType; mechana?: true; to?: 'centerBottom'; optional: boolean }
-  /** Rocket Courier or Stone Circle offers to move a card that was just acquired. */
-  | { do: 'moveAcquired'; card: CardId; by: CardId; to: 'hand' | 'deckTop' }
+  /** by offers to move a card that was just acquired. moveNow: the player has already agreed. */
+  | { do: 'moveAcquired' | 'moveNow'; card: CardId; by: CardId; to: 'hand' | 'deckTop' }
   | { do: 'moveDefeated'; card: CardId; to: 'discard' | 'centerBottom' }
   | { do: 'discardConstruct'; card: CardId }
   | { do: 'constructToHand' }
   /** Great-Omen Raven. The deck is filled first, so there is something to name. */
   | { do: 'fillDeck' }
   | { do: 'nameCard'; honor: number }
-  /** A choice between things that are not cards. card: the one that asks. */
-  | { do: 'chooseOne'; card: CardId; choices: readonly { label: string; steps: readonly Step[] }[] }
+  /** A choice between things that are not cards. card: the one that asks, or the one it is about. */
+  | { do: 'chooseOne'; card: CardId; about?: 'move' | 'spend' | 'peek'; choices: readonly { label: string; steps: readonly Step[] }[] }
   /** What a card does on entering the center row. */
   | { do: 'fate'; card: CardId }
   | { do: 'banishNeighbor'; card: CardId; by: CardId }
   /** The rest of ending a turn. The Nemesis can stop in between to have a tie broken. */
   | { do: 'opponentTurn' }
+  /** Hedron Rising's Trophy, when the Nemesis is about to take every Construct. */
+  | { do: 'saveConstruct' }
+  | { do: 'nemesisActs'; trigger: CardId; hard: boolean; keep?: CardId }
   | { do: 'breakTie'; cards: readonly CardId[] }
   | { do: 'startTurn' }
 );
@@ -91,16 +148,17 @@ export interface PendingChoice {
 function costOf(state: GameState, card: CardId): number {
   const { cost } = definition(state, card);
   if (cost === null) return 0;
-  return 'runes' in cost ? cost.runes : cost.power;
+  return 'runes' in cost ? cost.runes : powerCost(state, card);
 }
 
 /** Cards the player can pick for a step, or null if the step needs no choice. */
 function optionsFor(state: GameState, step: Step): CardId[] | null {
   switch (step.do) {
     case 'banish': {
-      if (step.from === 'hand') return [...state.hand];
-      if (step.from === 'discard') return [...state.discard];
-      if (step.from === 'handOrDiscard') return [...state.hand, ...state.discard];
+      const isType = (card: CardId) => step.type === undefined || definition(state, card).type === step.type;
+      if (step.from === 'hand') return state.hand.filter(isType);
+      if (step.from === 'discard') return state.discard.filter(isType);
+      if (step.from === 'handOrDiscard') return [...state.hand, ...state.discard].filter(isType);
       return state.row
         .filter((card) => card !== null)
         .filter((card) => canBanish(state, card) && (step.among?.includes(card) ?? true));
@@ -115,11 +173,32 @@ function optionsFor(state: GameState, step: Step): CardId[] | null {
         (card) =>
           step.types.includes(definition(state, card).type) &&
           (step.only === undefined || definition(state, card).id === step.only) &&
-          costOf(state, card) <= (step.maxCost ?? Infinity),
+          costOf(state, card) <= (step.maxCost ?? Infinity) &&
+          definition(state, card).honor <= (step.maxHonor ?? Infinity),
       );
     }
     case 'copyHero':
       return state.played.filter((card) => definition(state, card).id !== 'two-fold-askara');
+    case 'copyFromRow':
+      return state.row.filter((card) => card !== null).filter((card) => definition(state, card).type === 'hero');
+    case 'returnDiscarded':
+      return step.cards.filter((card) => state.discard.includes(card));
+    case 'destroy':
+      return state.constructs.filter((card) => !step.mechana || isMechanaConstruct(state, card));
+    case 'pickUp':
+      return state.constructs.filter((card) => card !== step.except && (!step.mechana || isMechanaConstruct(state, card)));
+    case 'heroToDeck':
+      return state.discard.filter((card) => definition(state, card).type === 'hero');
+    case 'putUnder':
+      return [...state.hand];
+    case 'returnPrime':
+      return state.discard.includes(step.card) ? [step.card] : [];
+    case 'takeRevealed':
+      return step.cards.filter((card) => definition(state, card).type !== 'event');
+    case 'trophyFromVoid':
+      return step.upTo > 0 ? state.void.filter((card) => definition(state, card).trophy) : [];
+    case 'saveConstruct':
+      return [...state.constructs];
     case 'buyFromVoid':
       return state.void.filter(
         (card) =>
@@ -149,9 +228,17 @@ function optionsFor(state: GameState, step: Step): CardId[] | null {
   }
 }
 
+const OPTIONAL: readonly Step['do'][] = [
+  'moveAcquired', 'constructToHand', 'returnDiscarded', 'copyFromRow', 'heroToDeck', 'returnPrime', 'takeRevealed', 'trophyFromVoid',
+  'saveConstruct',
+];
+
 function isOptional(step: Step): boolean {
-  return step.do === 'moveAcquired' || step.do === 'constructToHand' || ('optional' in step && step.optional);
+  return OPTIONAL.includes(step.do) || ('optional' in step && step.optional);
 }
+
+/** Marks a step as part of the same Fate as this one, if it is one. */
+const sameFate = ({ fateOf }: Step) => (fateOf === undefined ? {} : { fateOf });
 
 function runStep(state: GameState, step: Step): void {
   switch (step.do) {
@@ -163,14 +250,100 @@ function runStep(state: GameState, step: Step): void {
       drawCards(state, step.draw ?? 0);
       break;
     case 'discount':
-      state.constructDiscount += step.runes;
+      if (step.on === 'hero') state.heroDiscount += step.runes;
+      else if (step.on === 'mechana') state.mechanaDiscount += step.runes;
+      else state.constructDiscount += step.runes;
+      break;
+    case 'discountMonster':
+      state.powerDiscount += step.power;
+      break;
+    case 'heroesForHonor':
+      state.heroesForHonor = true;
+      break;
+    case 'waitForUnite':
+      state.uniteGains.push(step.gain);
+      break;
+    case 'waitForHelper':
+      state.helperHonor += step.honor;
+      break;
+    case 'waitForHero':
+      state.heroMovers.push(step.by);
+      break;
+    case 'waitForTrade':
+      state.traders.push(step.by);
+      break;
+    case 'spend':
+      state.runes -= step.runes;
+      gainHonor(state, 'player', step.runes);
+      break;
+    case 'destroyThis':
+      destroyConstruct(state, step.card);
+      break;
+    case 'peek': {
+      fillDeck(state);
+      const top = state.deck.at(-1);
+      if (top === undefined) break;
+      state.steps.unshift({
+        do: 'chooseOne',
+        card: top,
+        about: 'peek',
+        ...sameFate(step),
+        choices: [
+          { label: 'Put it in your Discard Pile', steps: [{ do: 'topToDiscard' }] },
+          { label: 'Leave it', steps: [] },
+        ],
+      });
+      break;
+    }
+    case 'topToDiscard': {
+      const top = state.deck.pop()!;
+      state.discard.push(top);
+      addLog(state, { type: 'discard', card: top });
+      break;
+    }
+    case 'banishPlayed':
+      if (!state.played.includes(step.card)) break;
+      banishCard(state, step.card);
+      state.steps.unshift(...step.then);
+      break;
+    case 'defeatNext':
+      state.defeatNext = true;
+      break;
+    case 'defeatNow':
+      if (state.row.includes(step.card)) defeatCard(state, step.card);
+      break;
+    case 'revealCenter': {
+      const cards: CardId[] = [];
+      while (cards.length < step.count) {
+        const card = drawFromCenter(state);
+        if (card === undefined) break;
+        cards.push(card);
+        addLog(state, { type: 'reveal', card });
+      }
+      state.void.push(...cards);
+      state.steps.unshift({ do: 'takeRevealed', cards });
+      break;
+    }
+    case 'banishEvent':
+      if (state.event === null) break;
+      addLog(state, { type: 'banish', card: state.event, by: step.by });
+      state.void.push(state.event);
+      state.event = null;
+      refillRow(state);
+      break;
+    case 'moveNow':
+      moveAcquired(state, step.card, step.by, step.to);
+      break;
+    case 'nemesisActs':
+      nemesisActs(state, step);
       break;
     case 'waitForLifebound':
       state.lifeboundBonus += step.power ?? 0;
       state.lifeboundHonor += step.honor ?? 0;
       break;
     case 'waitForMonster':
-      state.monsterBonus += step.honor;
+      state.monsterBonus += step.honor ?? 0;
+      state.monsterRunes += step.runes ?? 0;
       break;
     case 'allMechana':
       state.allMechana = true;
@@ -187,11 +360,8 @@ function runStep(state: GameState, step: Step): void {
       moveDefeated(state, step.card, step.to);
       break;
     case 'discardConstruct':
-      removeFrom(state.constructs, step.card);
-      state.discard.push(step.card);
-      // It is a new card if it comes back this turn.
-      state.used = state.used.filter((entry) => !entry.startsWith(`${step.card}:`));
-      addLog(state, { type: 'discard', card: step.card });
+      destroyConstruct(state, step.card, 'discard');
+      offerReturn(state, step.card);
       break;
     case 'fillDeck':
       fillDeck(state);
@@ -222,18 +392,36 @@ function runStep(state: GameState, step: Step): void {
   }
 }
 
+/** With Arha Rising, the player may take back one card they discard, once a turn. */
+function offerReturn(state: GameState, card: CardId): void {
+  if (currentEvent(state) !== 'arha-rising' || state.used.includes('event:arha-rising')) return;
+  // If more discards follow, it waits for them.
+  const place = state.steps.findIndex((step) => step.do !== 'discardToDraw');
+  const index = place === -1 ? state.steps.length : place;
+  const waiting = state.steps[index];
+  if (waiting?.do === 'returnDiscarded') state.steps[index] = { ...waiting, cards: [...waiting.cards, card] };
+  else state.steps.splice(index, 0, { do: 'returnDiscarded', cards: [card] });
+}
+
 function runChosen(state: GameState, step: Step, card: CardId): void {
   switch (step.do) {
     case 'banish': {
-      const isMonster = definition(state, card).type === 'monster';
+      const { type, honor } = definition(state, card);
+      const wasInHand = state.hand.includes(card);
       banishCard(state, card);
-      if (isMonster) gainHonor(state, 'player', step.monsterHonor ?? 0);
-      state.steps.unshift(...(step.then ?? []));
+      if (type === 'monster') gainHonor(state, 'player', step.monsterHonor ?? 0);
+      if (wasInHand) state.power += step.handPower ?? 0;
+      if (step.heroWorth !== undefined) {
+        const maxHonor = honor + step.heroWorth;
+        state.steps.unshift({ do: 'takeFree', types: ['hero'], maxHonor, from: 'rowOrPiles', to: 'hand', optional: false });
+      }
+      state.steps.unshift(...(step.then ?? []).map((next): Step => ({ ...next, ...sameFate(step) })));
       break;
     }
     case 'buyFromVoid':
       buy(state, card, step.to);
       break;
+    case 'returnPrime':
     case 'constructToHand':
       removeFrom(state.discard, card);
       state.hand.push(card);
@@ -251,22 +439,66 @@ function runChosen(state: GameState, step: Step, card: CardId): void {
       removeFrom(state.hand, card);
       state.discard.push(card);
       addLog(state, { type: 'discard', card });
-      state.steps.unshift({ do: 'gain', draw: step.draw });
+      if (step.draw > 0) state.steps.unshift({ do: 'gain', draw: step.draw });
+      if (step.orEnlightened && definition(state, card).faction !== 'enlightened') state.steps.unshift({ do: 'discardToDraw', draw: 0 });
+      offerReturn(state, card);
       break;
+    case 'returnDiscarded':
+      state.used.push('event:arha-rising');
+      logEventEffect(state, 'arha-rising', card);
+      removeFrom(state.discard, card);
+      state.hand.push(card);
+      addLog(state, { type: 'toHand', card });
+      break;
+    case 'destroy':
+      destroyConstruct(state, card);
+      state.steps.unshift(...step.then);
+      break;
+    case 'pickUp':
+      leavePlay(state, card);
+      state.hand.push(card);
+      addLog(state, { type: 'toHand', card });
+      break;
+    case 'heroToDeck':
+      removeFrom(state.discard, card);
+      state.deck.push(card);
+      addLog(state, { type: 'toDeck', card });
+      break;
+    case 'putUnder':
+      removeFrom(state.hand, card);
+      (state.under[step.card] ??= []).push(card);
+      addLog(state, { type: 'under', card });
+      state.steps.unshift({ do: 'gain', draw: 1 });
+      break;
+    case 'takeRevealed':
+      if (definition(state, card).type === 'monster') defeatCard(state, card, undefined, true);
+      else acquireCard(state, card, 'discard');
+      break;
+    case 'trophyFromVoid':
+      removeFrom(state.void, card);
+      state.trophies.push(card);
+      addLog(state, { type: 'fromVoid', card });
+      state.steps.unshift({ ...step, upTo: step.upTo - 1 });
+      break;
+    case 'saveConstruct': {
+      const next = state.steps[0];
+      if (next?.do !== 'nemesisActs') throw new Error('Nothing to save a Construct from');
+      state.steps[0] = { ...next, keep: card };
+      banishTrophy(state, savior(state)!);
+      break;
+    }
     case 'takeFree':
       if (definition(state, card).type === 'monster') defeatCard(state, card);
       else acquireCard(state, card, step.to);
       break;
+    case 'copyFromRow':
     case 'copyHero': {
       addLog(state, { type: 'copy', card });
       state.steps.unshift(...playSteps(state, card, step.source));
       break;
     }
     case 'moveAcquired':
-      removeFrom(state.discard, card);
-      (step.to === 'hand' ? state.hand : state.deck).push(card);
-      state.used.push(`${step.by}:trigger`);
-      addLog(state, { type: step.to === 'hand' ? 'toHand' : 'toDeck', card });
+      moveAcquired(state, card, step.by, step.to);
       break;
     case 'breakTie':
       opponentTakes(state, card);

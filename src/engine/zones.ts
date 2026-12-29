@@ -25,11 +25,15 @@ export function drawCards(state: GameState, count: number): void {
   if (drawn > 0) addLog(state, { type: 'draw', amount: drawn });
 }
 
-function drawFromCenter(state: GameState): CardId | undefined {
+/**
+ * The next card of the center deck, which is refilled when it runs out. Events alone are not enough
+ * to refill it: they would take turns being the current one forever.
+ */
+export function drawFromCenter(state: GameState): CardId | undefined {
   if (state.centerDeck.length === 0 && state.opponentDiscard.length > 0) {
     state.centerDeck = state.opponentDiscard;
     state.opponentDiscard = [];
-  } else if (state.centerDeck.length === 0 && state.void.length > 0) {
+  } else if (state.centerDeck.length === 0 && state.void.some((card) => definition(state, card).type !== 'event')) {
     state.centerDeck = state.void;
     state.void = [];
   } else {
@@ -43,17 +47,39 @@ function drawFromCenter(state: GameState): CardId | undefined {
 /**
  * Slides the row right and fills it from the left. New cards enter further left each time, so
  * putting the newest Fate first keeps them in order: from the center deck outward.
+ * An Event never stays in the row. It replaces the current one, and another card is drawn.
  */
 export function refillRow(state: GameState): void {
   const row: (CardId | null)[] = state.row.filter((card) => card !== null);
   while (row.length < ROW_SIZE) {
     const card = drawFromCenter(state);
     if (card === undefined) break;
+    const { id, type } = definition(state, card);
+    if (type === 'event') {
+      if (state.event !== null) state.void.push(state.event);
+      state.event = card;
+      addLog(state, { type: 'event', card });
+      continue;
+    }
     row.unshift(card);
-    if (EFFECTS[definition(state, card).id]?.fate) state.fates.unshift(card);
+    if (EFFECTS[id]?.fate) state.fates.unshift(card);
+    if (state.defeatNext) {
+      state.defeatNext = false;
+      if (type === 'monster') state.steps.unshift({ do: 'defeatNow', card });
+    }
   }
   while (row.length < ROW_SIZE) row.unshift(null);
   state.row = row;
+}
+
+/** The definition ID of the current Event, or null. */
+export const currentEvent = (state: GameState): string | null =>
+  state.event === null ? null : definition(state, state.event).id;
+
+/** Puts the cards under a Construct into the discard pile, because it leaves play. */
+export function dropUnder(state: GameState, construct: CardId): void {
+  state.discard.push(...(state.under[construct] ?? []));
+  delete state.under[construct];
 }
 
 /** Honor beyond what is left in the pool still counts. */

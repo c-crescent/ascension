@@ -1,5 +1,6 @@
 /**
- * Quantities the CSV does not give, from the Fourth Edition rulebook (p1 and p3).
+ * Quantities the CSV does not give, from the Fourth Edition rulebook (p1 and p3)
+ * and the Storm of Souls one (Fanatic).
  * Starter quantities are per player.
  */
 export const FIXED_QUANTITIES: Readonly<Record<string, number>> = {
@@ -8,4 +9,5 @@ export const FIXED_QUANTITIES: Readonly<Record<string, number>> = {
   mystic: 20,
   'heavy-infantry': 20,
   cultist: 1,
+  fanatic: 6,
 };

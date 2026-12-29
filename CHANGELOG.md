@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0 (2026-12-29)
+
+Storm of Souls, and the Eternal add-on.
+
+- All 53 Storm of Souls cards (101 in the center deck, and 6 Fanatics), with their rules enforced
+- Events: a rule that applies until the next Event. The current one is a strip of its art above your Runes;
+  hover over it or tap it for the whole card
+- Trophy Monsters stay in front of you until you banish them for their effect. The Fanatic is a fourth card
+  that is always available, and does something else with each Event
+- Eternal, a small add-on with 43 different cards. A card another set in the game also has is not added twice:
+  it uses Eternal's version
+- A new game starts with only Fourth Edition and Eternal. Your earlier choice of sets is set back to this once,
+  and then remembered again
+- A new Event is shown large before it takes its place. An Event that does something lights up and sends sparks
+  to what it helped
+- If several cards could move a card you just acquired, you pick which one does
+- Private pictures can have an Eternal version of a card
+- Games saved in 0.2 and 0.3 can be continued, with the sets and cards they started with
+- Corrected typos in the card list, and added the number of copies for Storm of Souls
+
 ## 0.3.0 (2026-12-29)
 
 The first expansion: Return of the Fallen.

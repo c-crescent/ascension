@@ -8,12 +8,12 @@ TypeScript, Vite and Preact. The game has no backend; only the owner's private c
 | Command | What it does |
 |---|---|
 | `npm run dev` | Runs the game locally |
-| `npm test` | Unit tests, including 1,000 random games per opponent, with and without the expansion |
+| `npm test` | Unit tests, including thousands of random games with every opponent and every choice of sets |
 | `npm run typecheck` | Checks types. `dev`, `build` and `test` do not |
 | `npm run build` | Builds the site into `dist/` |
 | `npm run test:browser` | Plays full games in Chromium with stand-in pictures. Add `-- <folder>` for screenshots, and a test's name after it to run only that one |
-| `npm run check-images` | Checks the 53 real image links. Run it by hand only, to go easy on the site |
-| `npm run play-game -- 7 nemesis` | Prints an automatic game: seed, then `samael`, `nemesis` or `nemesis-hard`, then `base` for Fourth Edition only |
+| `npm run check-images` | Checks the 95 real image links. Run it by hand only, to go easy on the site |
+| `npm run play-game -- 7 nemesis` | Prints an automatic game: seed, then `samael`, `nemesis` or `nemesis-hard`, then `base` for Fourth Edition only. Without it, every set is on |
 
 The browser test needs Chromium: `npx playwright-core install chromium`. To use one you already have, set
 `CHROMIUM` to its path.
@@ -47,7 +47,8 @@ The browser test needs Chromium: `npx playwright-core install chromium`. To use 
    holds the options, and `choose` is the only legal action.
 4. The screen draws the state and sends actions. A save is only the settings and actions, and
    loading replays them.
-5. A card that enters the center row adds its Fate to `state.fates`. `runSteps` does them once the current
+5. `state.event` is the current Event, and `state.trophies` the cards in front of the player. `useCard` uses a Trophy.
+6. A card that enters the center row adds its Fate to `state.fates`. `runSteps` does them once the current
    action is finished. A choice between things that are not cards is a `chooseOne` step, answered with `pick`.
 
 ## Rules to keep
@@ -61,7 +62,7 @@ The browser test needs Chromium: `npx playwright-core install chromium`. To use 
 - Automatic tests never contact the image site or the picture storage.
 - The storage's secret key never goes in the game or the repository. Neither do card pictures.
 - Changing the order of random draws, or what is legal, breaks old saves. If you do, raise
-  `SAVE_VERSION` in `session.ts`. `tests/sets.test.ts` loads games saved in 0.2 to catch this.
+  `SAVE_VERSION` in `session.ts`. `tests/sets.test.ts` loads games saved in 0.2 and 0.3 to catch this.
 
 ## Common changes
 
@@ -74,8 +75,16 @@ fails if one is missing.
 and the start screen in `App.tsx`. Then add it to `tests/random-games.test.ts`.
 
 **A card set:** add it to `SET_IDS` in `types.ts` and to the end of `SETS` in `sets.ts`, and write a note for it
-in `App.tsx`. The start screen, saves and center deck follow from that. Then add an effect and a test for
-each card. See "Adding other sets later" in the handoff.
+in `App.tsx`. The start screen, saves and center deck follow from that. A set starts switched off unless it is `suggested`. Then add an effect and a test for
+each card. See "Adding other sets later" in the handoff. A new set must not change the deck of a saved game that does not
+use it.
+
+**A set that reprints cards**, such as Eternal: two sets can have a card with the same ID, and `CARDS` then holds both
+versions. `printing()` in `state.ts` picks the one to use from the sets in play, and `definition()` is how
+everything else reads a card. Effects belong to the ID, so all versions share them.
+
+**An Event:** what it does while it is current is wherever `currentEvent()` is asked for. Call `logEventEffect` there, so
+the screen can show that it did something. What the Fanatic does with it is the Event's `trophy` in `effects.ts`.
 
 ## Private card pictures
 
@@ -85,6 +94,8 @@ meant to be public: access is decided by the bucket's policy (`SELECT` on `stora
 users, that bucket only), and sign-ups are off.
 
 - Files sit at the top of the bucket, named after the card's ID: `lunar-stag.png`. PNG, JPG and WebP work.
+  Eternal's versions end in `-eternal`: `shadow-star-eternal.png`. Without one, the other set's picture of the card shows.
+- Pictures of Events are sideways. The strip on the table shows a band from the middle.
 - To replace a picture, upload it under the same name. Devices fetch it again at the next visit.
 - Order: private picture, linked scan (not in the public build), text card. The game never waits.
 - The tests use a stand-in. Signing in to the real project has to be checked by its owner.

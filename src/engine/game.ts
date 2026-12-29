@@ -1,27 +1,32 @@
-import { EFFECTS } from '../cards/effects.ts';
+import { EFFECTS, HELPERS } from '../cards/effects.ts';
 import { CARDS } from '../data/cards.generated.ts';
 import { BASE_SETS } from '../data/sets.ts';
-import type { SetId } from '../data/types.ts';
-import { addLog } from './log.ts';
+import type { CardDef, SetId } from '../data/types.ts';
+import { addLog, logEventEffect } from './log.ts';
 import { nemesisReveal } from './opponents.ts';
-import { buy, buyable, controls, isMechanaConstruct, whyUnaffordable } from './moves.ts';
+import { banishTrophy, buy, buyable, controls, isLifebound, isMechanaAnyway, isMechanaConstruct, trophyOf, useTrigger, whyUnaffordable } from './moves.ts';
 import { shuffle } from './rng.ts';
 import { finishIfPoolEmpty } from './score.ts';
 import type { Step } from './steps.ts';
 import type { CardId, GameState, OpponentMode } from './state.ts';
-import { cloneState, definition, HAND_SIZE, HONOR_POOL } from './state.ts';
+import { cloneState, definition, freshTurn, HAND_SIZE, HONOR_POOL, printing } from './state.ts';
 import { choose, pick, playSteps, runSteps } from './steps.ts';
-import { drawCards, gainHonor, refillRow, removeFrom } from './zones.ts';
+import { currentEvent, drawCards, gainHonor, refillRow, removeFrom } from './zones.ts';
 
 export type Action =
   | { type: 'playCard' | 'acquire' | 'defeat'; card: CardId }
   /** ability: index in the card's list of abilities. */
   | { type: 'useConstruct'; card: CardId; ability: number }
+  /** Banishes a Trophy for its effect, or uses a Hero's effect that can wait until later in the turn. */
+  | { type: 'useCard'; card: CardId }
   /** Answers GameState.pending. null means choosing nothing. */
   | { type: 'choose'; card: CardId | null }
   /** Answers a chooseOne step. option: index in its list of choices. */
   | { type: 'pick'; option: number }
   | { type: 'endTurn' };
+
+const inOtherSet = ({ id, set }: CardDef, sets: readonly SetId[]) =>
+  CARDS.some((other) => other.id === id && other.set !== set && sets.includes(other.set));
 
 export function newGame(
   seed: number,
@@ -34,7 +39,8 @@ export function newGame(
   const deck: CardId[] = [];
   const piles: Record<string, CardId[]> = {};
   for (const card of CARDS) {
-    if (!sets.includes(card.set)) continue;
+    // A card in two of the sets is dealt once, with the copies of the set that is not a reprint.
+    if (!sets.includes(card.set) || (printing(card.id, sets) === card && inOtherSet(card, sets))) continue;
     const zone =
       card.pile === 'center' ? centerDeck : card.pile === 'starter' ? deck : (piles[card.id] = []);
     for (let copy = 0; copy < card.copies; copy++) zone.push(cards.push(card.id) - 1);
@@ -49,25 +55,18 @@ export function newGame(
     centerDeck,
     row: [],
     void: [],
+    event: null,
     piles,
     box: [],
     deck,
     hand: [],
     played: [],
     constructs: [],
+    under: {},
     discard: [],
     trophies: [],
-    runes: 0,
-    mechanaRunes: 0,
-    power: 0,
-    used: [],
-    constructDiscount: 0,
-    lifeboundBonus: 0,
-    lifeboundHonor: 0,
-    monsterBonus: 0,
-    allMechana: false,
+    ...freshTurn(),
     tookCard: false,
-    rowMonstersDefeated: 0,
     extraTurns: 0,
     steps: [],
     fates: [],
@@ -115,6 +114,13 @@ export function whyIllegal(state: GameState, action: Action): string | null {
     return ability.available?.(state, card) === false ? 'it would do nothing' : null;
   }
 
+  if (action.type === 'useCard') {
+    if (state.traders.includes(card)) return state.runes > 0 ? null : 'not enough Runes';
+    if (!state.trophies.includes(card)) return 'not a card you can use';
+    const trophy = trophyOf(state, card);
+    return trophy && trophy.available?.(state, card) !== false ? null : 'it would do nothing';
+  }
+
   if (!buyable(state).includes(card)) return 'not available';
   const isMonster = definition(state, card).type === 'monster';
   if (action.type === 'acquire' && isMonster) return 'cannot be acquired';
@@ -139,6 +145,7 @@ export function legalActions(state: GameState): Action[] {
         ability,
       })),
     ),
+    ...[...state.trophies, ...new Set(state.traders)].map((card) => ({ type: 'useCard' as const, card })),
     ...available.map((card) => ({ type: 'acquire' as const, card })),
     ...available.map((card) => ({ type: 'defeat' as const, card })),
     { type: 'endTurn' },
@@ -146,33 +153,50 @@ export function legalActions(state: GameState): Action[] {
   return actions.filter((action) => whyIllegal(state, action) === null);
 }
 
+/** What Constructs do, once a turn each, when the player plays a Mechana Construct. */
+const ON_MECHANA: readonly (readonly [id: string, step: Step])[] = [
+  ['burrower-mark-ii', { do: 'gain', draw: 1 }],
+  ['socket-altar', { do: 'gain', runes: 2 }],
+  ['synchronizer', { do: 'gain', runes: 1 }],
+  ['weapon-303v', { do: 'gain', power: 3 }],
+  ['personal-wormhole', { do: 'banish', from: 'handOrDiscard', optional: true }],
+];
+
 function playCard(state: GameState, card: CardId): void {
   removeFrom(state.hand, card);
   addLog(state, { type: 'play', side: 'player', card });
-  const { type, faction } = definition(state, card);
+  const { id, type } = definition(state, card);
 
   if (type === 'construct') {
     state.constructs.push(card);
     if (isMechanaConstruct(state, card)) {
-      for (const burrower of controls(state, 'burrower-mark-ii')) {
-        if (state.used.includes(`${burrower}:trigger`)) continue;
-        state.used.push(`${burrower}:trigger`);
-        state.steps.push({ do: 'gain', draw: 1 });
+      if (!isMechanaAnyway(state, card)) logEventEffect(state, 'hedron-rising', card);
+      for (const [id, step] of ON_MECHANA) {
+        for (const other of controls(state, id)) if (useTrigger(state, other)) state.steps.push(step);
       }
-      for (const altar of controls(state, 'socket-altar')) {
-        if (state.used.includes(`${altar}:trigger`)) continue;
-        state.used.push(`${altar}:trigger`);
-        state.steps.push({ do: 'gain', runes: 2 });
+      for (const other of state.discard) {
+        if (definition(state, other).id === 'p-r-i-m-e') state.steps.push({ do: 'returnPrime', card: other });
       }
     }
     return;
   }
 
   state.played.push(card);
-  if (faction === 'lifebound') {
+  if (currentEvent(state) === 'ogo-rising' && !state.used.includes('event:ogo-rising')) {
+    state.used.push('event:ogo-rising');
+    if (!isLifebound(state, card)) logEventEffect(state, 'ogo-rising', card);
+    state.alsoLifebound.push(card);
+  }
+  if (isLifebound(state, card)) {
     state.power += state.lifeboundBonus;
     state.lifeboundBonus = 0;
     gainHonor(state, 'player', state.lifeboundHonor);
+    state.steps.push(...state.uniteGains.map((gain): Step => ({ do: 'gain', ...gain })));
+    state.uniteGains = [];
+  }
+  if (HELPERS.includes(id)) {
+    gainHonor(state, 'player', state.helperHonor);
+    state.helperHonor = 0;
   }
   state.steps.push(...playSteps(state, card, card));
 }
@@ -185,20 +209,29 @@ function useConstruct(state: GameState, card: CardId, index: number): void {
   state.steps.push(...ability.steps(state, card, []));
 }
 
+function useCard(state: GameState, card: CardId): void {
+  if (state.traders.includes(card)) {
+    removeFrom(state.traders, card);
+    addLog(state, { type: 'use', side: 'player', card });
+    const amounts = Array.from({ length: Math.min(4, state.runes) }, (_, index) => index + 1);
+    state.steps.push({
+      do: 'chooseOne',
+      card,
+      about: 'spend',
+      choices: amounts.map((runes) => ({ label: String(runes), steps: [{ do: 'spend', runes }] })),
+    });
+    return;
+  }
+  const { steps } = trophyOf(state, card)!;
+  banishTrophy(state, card);
+  state.steps.push(...steps(state, card, []));
+}
+
 function endTurn(state: GameState): void {
   state.discard.push(...state.played, ...state.hand);
   state.played = [];
   state.hand = [];
-  state.runes = 0;
-  state.mechanaRunes = 0;
-  state.power = 0;
-  state.used = [];
-  state.constructDiscount = 0;
-  state.lifeboundBonus = 0;
-  state.lifeboundHonor = 0;
-  state.monsterBonus = 0;
-  state.allMechana = false;
-  state.rowMonstersDefeated = 0;
+  Object.assign(state, freshTurn());
   drawCards(state, HAND_SIZE);
 
   if (finishIfPoolEmpty(state)) return;
@@ -268,6 +301,9 @@ function start(next: GameState, action: Action): void {
       break;
     case 'useConstruct':
       useConstruct(next, action.card, action.ability);
+      break;
+    case 'useCard':
+      useCard(next, action.card);
       break;
     case 'acquire':
     case 'defeat':

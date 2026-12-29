@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_SETS } from '../src/data/sets.ts';
 import type { GameState } from '../src/engine/state.ts';
-import { act, arrange, choose, endTurn } from './helpers.ts';
+import { act, arrange, choose, endTurn, WITH_FALLEN, WITH_STORM } from './helpers.ts';
 import { describePrompt, logLines, opponentSummary } from '../src/ui/text.ts';
 
 const ROW = ['mephit', 'arha-initiate', 'wolf-shaman', 'spike-vixen', 'earth-tyrant', 'landtalker'];
@@ -35,7 +34,7 @@ it('explains choices from Monsters and Rocket Courier', () => {
     'hedron-cannon',
   );
   expect(describePrompt(courier, courier.pending!)).toEqual({
-    text: 'Rocket Courier: put Hedron Cannon into your Hand?',
+    text: 'Rocket Courier X-99: put Hedron Cannon into your Hand?',
     skip: 'Leave it in the Discard Pile',
   });
 });
@@ -63,7 +62,7 @@ it('counts repeats in the log, but keeps separate events apart', () => {
 
 describe('Return of the Fallen', () => {
   const start = (layout: Parameters<typeof arrange>[0]) =>
-    arrange({ sets: ALL_SETS, row: ['wolf-shaman', 'arha-initiate', 'spike-vixen', 'demon-slayer', 'landtalker', 'tormented-soul'], centerDeck: [], deck: ['mystic', 'militia'], power: 9, ...layout });
+    arrange({ sets: WITH_FALLEN, row: ['wolf-shaman', 'arha-initiate', 'spike-vixen', 'demon-slayer', 'landtalker', 'tormented-soul'], centerDeck: [], deck: ['mystic', 'militia'], power: 9, ...layout });
   const prompt = (state: GameState) => describePrompt(state, state.pending!);
   const played = (id: string, layout: Parameters<typeof arrange>[0] = {}) =>
     act(start({ ...layout, hand: [id, 'apprentice'] }), 'playCard', id);
@@ -103,5 +102,25 @@ describe('Return of the Fallen', () => {
   ])('says whose Fate is asking: %s', (id, text) => {
     const asked = act(start({ centerDeck: [id], discard: ['muramasa'] }), 'defeat', 'tormented-soul');
     expect(prompt(asked).text).toBe(text);
+  });
+});
+
+describe('Storm of Souls', () => {
+  const start = (layout: Parameters<typeof arrange>[0]) =>
+    arrange({ sets: WITH_STORM, row: ['wolf-shaman', 'arha-initiate', 'spike-vixen', 'demon-slayer', 'landtalker', 'mephit'], centerDeck: ['mephit'], deck: Array(12).fill('mystic'), power: 9, ...layout });
+  const prompt = (state: GameState) => describePrompt(state, state.pending!);
+
+  it('explains the choices of Events, Trophies and the top of the deck', () => {
+    const peek = act(start({ hand: ['nook-hound'] }), 'playCard', 'nook-hound');
+    expect(prompt(peek).text).toBe('The top card of your Deck is Mystic.');
+    const discarding = act(start({ hand: ['temple-librarian', 'apprentice'], event: 'arha-rising' }), 'playCard', 'temple-librarian');
+    expect(prompt(choose(discarding, 'apprentice')).text).toMatch(/^Arha Rising: /);
+    const saving = endTurn(start({ mode: 'nemesis', centerDeck: ['mephit', 'watchmakers-altar', 'tormented-soul'], constructs: ['muramasa'], event: 'hedron-rising', trophies: ['fanatic'] }));
+    expect(prompt(saving).skip).toBe('Lose them all');
+  });
+
+  it("names a new Event at the end of the opponent's turn", () => {
+    const after = endTurn(start({ centerDeck: ['mephit', 'ogo-rising'] }));
+    expect(opponentSummary(after)).toMatch(/ New Event: Ogo Rising\.$/);
   });
 });

@@ -32,7 +32,7 @@ export function usePreviewState(): { shown: Shown | null; controls: PreviewContr
         clearTimeout(timer.current);
         const open = () => {
           if (!element.isConnected) return;
-          const place = placePreview(element.getBoundingClientRect(), { width: innerWidth, height: innerHeight });
+          const place = placePreview(element.getBoundingClientRect(), { width: innerWidth, height: innerHeight }, card.type === 'event');
           setShown({ card, place });
         };
         if (delay === 0) open();
@@ -49,8 +49,9 @@ export function usePreviewState(): { shown: Shown | null; controls: PreviewContr
 }
 
 /** Event handlers that open the preview by mouse, keyboard focus, or press and hold. */
-export function usePreview(card: CardDef) {
-  const { show, hide } = useContext(PreviewContext);
+export function usePreview(card: CardDef | null) {
+  const { show: open, hide } = useContext(PreviewContext);
+  const show = (element: Element, delay: number) => card && open(card, element, delay);
   const press = useRef<{ x: number; y: number; at: number } | null>(null);
   const held = useRef(false);
   const endPress = () => {
@@ -61,20 +62,20 @@ export function usePreview(card: CardDef) {
   };
   return {
     onPointerEnter: (event: PointerEvent) => {
-      if (event.pointerType === 'mouse') show(card, event.currentTarget as Element, HOVER_DELAY);
+      if (event.pointerType === 'mouse') show(event.currentTarget as Element, HOVER_DELAY);
     },
     onPointerLeave: (event: PointerEvent) => {
       if (event.pointerType === 'mouse') hide();
     },
     onFocusIn: (event: FocusEvent) => {
-      if ((event.target as Element).matches(':focus-visible')) show(card, event.currentTarget as Element, 0);
+      if ((event.target as Element).matches(':focus-visible')) show(event.currentTarget as Element, 0);
     },
     onFocusOut: hide,
     onPointerDown: (event: PointerEvent) => {
       held.current = false;
       if (event.pointerType === 'mouse') return;
       press.current = { x: event.clientX, y: event.clientY, at: performance.now() };
-      show(card, event.currentTarget as Element, PRESS_DELAY);
+      show(event.currentTarget as Element, PRESS_DELAY);
     },
     onPointerMove: (event: PointerEvent) => {
       if (press.current === null) return;
@@ -106,7 +107,7 @@ export function Preview({ shown }: { shown: Shown | null }) {
   const style = `left:${left}px;top:${top}px;width:${width}px;height:${height}px`;
   return (
     <div class="preview" data-preview={card.id} aria-hidden="true" style={style}>
-      <div class={`face ${card.faction ?? card.type}`}>
+      <div class={`face ${card.faction ?? card.type}${card.type === 'event' ? ' sideways' : ''}`}>
         <CardText card={card} />
         {place.width >= READABLE_WIDTH && <Scan key={card.id} card={card} />}
       </div>

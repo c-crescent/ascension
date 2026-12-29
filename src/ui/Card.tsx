@@ -43,6 +43,7 @@ export function Card({ card, onClick, verb, price, badge, marked, targeted, fate
   if (targeted) classes.push('targeted');
   if (fate) classes.push('fate');
   if (cropped) classes.push('cropped');
+  if (card.type === 'event') classes.push('sideways');
   return (
     <button
       type="button"

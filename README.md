@@ -2,7 +2,7 @@
 
 Two things for the *Ascension* deckbuilding game:
 
-- **A solo browser game** with the Fourth Edition and Return of the Fallen cards (version 0.3)
+- **A solo browser game** with the Fourth Edition, Return of the Fallen, Storm of Souls and Eternal cards (version 0.4)
 - **Card data:** 1,188 card entries across 26 sets, theme packs and promos
 
 ## Files
@@ -14,6 +14,8 @@ Two things for the *Ascension* deckbuilding game:
 | `ascension_4th_edition_cards.csv` | Fourth Edition only (53 cards) |
 | `docs/ascension_4th_edition_rules.md` | Short summary of the Fourth Edition rulebook, written for AI agents |
 | `docs/return_of_the_fallen_rules.md` | What the Return of the Fallen expansion adds, with every ruling |
+| `docs/storm_of_souls_rules.md` | The same for Storm of Souls: Events, Trophies and the Fanatic |
+| `docs/eternal_rules.md` | How the Eternal add-on fits in with the other sets |
 | `docs/PLAYING.md` | How to play the browser game |
 | `docs/DEVELOPMENT.md` | How the browser game is built, tested and released |
 | `docs/SIMULATOR_HANDOFF.md` | The original plan for the browser game, with every card ruling |
@@ -23,7 +25,7 @@ Two things for the *Ascension* deckbuilding game:
 
 ## Simulator
 
-A browser game for solo play against Samael (official solo rules) or the Nemesis ([fan-made variant by mo7189](docs/SIMULATOR_HANDOFF.md#nemesis-mode), with a hard mode), using the Fourth Edition cards, with Return of the Fallen as an optional expansion. Card pictures load from the Ascension Game Database; a switch in the game turns them off.
+A browser game for solo play against Samael (official solo rules) or the Nemesis ([fan-made variant by mo7189](docs/SIMULATOR_HANDOFF.md#nemesis-mode), with a hard mode), using the Fourth Edition cards. The Eternal add-on is on by default, and Return of the Fallen and Storm of Souls are optional expansions. Card pictures load from the Ascension Game Database; a switch in the game turns them off.
 
 With [Node.js](https://nodejs.org/) 22.12 or newer:
 
@@ -48,11 +50,11 @@ The `Confidence` column shows which applies:
 
 | Confidence | Cards |
 |---|---|
-| Scan of the printed card | 547 |
+| Scan of the printed card | 549 |
 | Scan of a later printing | 53 |
-| Two or more typed sources agree | 391 |
-| One typed source only | 194 |
-| Sources conflict | 3 |
+| Two or more typed sources agree | 390 |
+| One typed source only | 192 |
+| Sources conflict | 4 |
 
 ## Reading the columns
 
@@ -65,7 +67,7 @@ The `Confidence` column shows which applies:
 
 - The 2nd and 3rd Editions are left out. The only data found was a copy of the original set, with no scans.
 - Chronicle of the Godslayer was checked against a reprint marked ©2013, not a 2010 card.
-- Storm of Souls, Rise of Vigil and Realms Unraveled are missing most copy counts. Chronicle of the Godslayer has them for 34 of 53 cards.
+- Rise of Vigil and Realms Unraveled are missing most copy counts. Chronicle of the Godslayer has them for 34 of 53 cards.
 - The Rat King, Rat Queen and Leprechaun theme packs and the promos have no copy counts.
 - Promos have no cost, honor value or faction. Seven of the 47 have a monster honor reward.
 - The Fourth Edition cards are marked ©2020. The Cultist is the only one without a scan, but the official rulebook pictures it with the same cost and reward. The card files still list it under typed sources. The source site calls the set the 10th Anniversary Edition.

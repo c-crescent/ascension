@@ -61,7 +61,9 @@ function parseRow(row: Row): Omit<CardDef, 'set'> {
   if (row['Card Text'] === '') throw new Error('Card Text is blank');
 
   const id = cardId(row.Name);
-  const type = oneOf(row, 'Type', CARD_TYPES);
+  const trophy = row.Type === 'Monster (Trophy)';
+  const type = trophy ? 'monster' : oneOf(row, 'Type', CARD_TYPES);
+  const isEvent = type === 'event';
   const isMonster = type === 'monster';
   const pile = FIXED_PILES[row['Copies in Center Deck']] ?? 'center';
   const isStarter = pile === 'starter';
@@ -69,6 +71,9 @@ function parseRow(row: Row): Omit<CardDef, 'set'> {
   // Blank is only correct where the card really has no such value.
   if (isStarter && (row.Cost !== '' || row['Cost Type'] !== '')) {
     throw new Error('starter cards cannot have a cost');
+  }
+  if (isEvent && (row.Cost !== '' || row['Cost Type'] !== '' || row['Honor Value'] !== '')) {
+    throw new Error('Events cannot have a cost or an Honor Value');
   }
   if ((isMonster || isStarter) && row['Honor Value'] !== '') {
     throw new Error('Monsters and starter cards cannot have an Honor Value');
@@ -86,9 +91,10 @@ function parseRow(row: Row): Omit<CardDef, 'set'> {
     id,
     name: row.Name,
     type,
+    ...(trophy && { trophy }),
     faction: row.Faction === '' ? null : oneOf(row, 'Faction', FACTIONS),
-    cost: isStarter ? null : parseCost(row),
-    honor: isMonster || isStarter ? 0 : wholeNumber(row, 'Honor Value'),
+    cost: isStarter || isEvent ? null : parseCost(row),
+    honor: isMonster || isStarter || isEvent ? 0 : wholeNumber(row, 'Honor Value'),
     rewardHonor: isMonster ? wholeNumber(row, 'Monster Honor Reward') : null,
     pile,
     copies,
@@ -128,18 +134,21 @@ export function parseCards(csv: string, edition: string): Omit<CardDef, 'set'>[]
 }
 
 /**
- * The cards of several sets, in the order given. Only base sets bring starter and always-available
- * cards: the other sets print the same ones again.
+ * The cards of several sets, in the order given. Base sets bring the starter and always-available
+ * cards. The other sets print most of those again, so they only bring always-available ones of their own.
+ * A card can be in two sets only if one of them is a set of reprints.
  */
 export function parseSets(csv: string, sets: readonly CardSet[]): CardDef[] {
+  const basic = new Set<string>();
   const owners = new Map<string, SetId>();
-  return sets.flatMap(({ id: set, name, base }) =>
+  return sets.flatMap(({ id: set, name, base, reprints }) =>
     parseCards(csv, name)
-      .filter(({ pile }) => base || pile === 'center')
+      .filter(({ id, pile }) => base || pile === 'center' || (pile === 'always' && !basic.has(id)))
       .map(({ id, ...card }) => {
+        if (base && card.pile !== 'center') basic.add(id);
         const owner = owners.get(id);
-        if (owner !== undefined) throw new Error(`Card "${card.name}" is in both ${owner} and ${set}`);
-        owners.set(id, set);
+        if (owner !== undefined && !reprints) throw new Error(`Card "${card.name}" is in both ${owner} and ${set}`);
+        if (!reprints) owners.set(id, set);
         return { id, set, ...card };
       }),
   );

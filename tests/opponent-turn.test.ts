@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { playRandomGame } from '../scripts/random-player.ts';
-import { ALL_SETS, BASE_SETS } from '../src/data/sets.ts';
+import { BASE_SETS } from '../src/data/sets.ts';
 import { newGame, positionAtTrigger } from '../src/engine/game.ts';
 import type { GameState } from '../src/engine/state.ts';
 import type { Session } from '../src/session.ts';
@@ -8,12 +8,12 @@ import { current, perform, startSession } from '../src/session.ts';
 import { cardMoves, placesOf } from '../src/ui/cardMoves.ts';
 import { opponentFrames, replayFrames } from '../src/ui/opponentTurn.ts';
 import { describeReveal, opponentSummary } from '../src/ui/text.ts';
-import { arrange, endTurn } from './helpers.ts';
+import { arrange, endTurn, WITH_FALLEN } from './helpers.ts';
 
 it.each(['nemesis', 'nemesis-hard'] as const)('stops at the trigger on the way to the real result, against %s', (mode) => {
   let stops = 0;
   for (let seed = 0; seed < 60; seed++) {
-    const sets = seed % 2 ? ALL_SETS : BASE_SETS;
+    const sets = seed % 2 ? WITH_FALLEN : BASE_SETS;
     let before = newGame(seed, mode, 200, sets);
     playRandomGame(seed, 'saver', (after, action) => {
       const at = positionAtTrigger(before, action);
@@ -118,7 +118,7 @@ it('replays the last turn that ended, with the broken tie', () => {
 describe('with Return of the Fallen', () => {
   const QUIET = ['wolf-shaman', 'arha-initiate', 'spike-vixen', 'demon-slayer', 'landtalker', 'tormented-soul'];
   const at = (centerDeck: string[], more: Partial<Parameters<typeof arrange>[0]> = {}) =>
-    arrange({ sets: ALL_SETS, row: QUIET, deck: Array(9).fill('mystic'), centerDeck, ...more });
+    arrange({ sets: WITH_FALLEN, row: QUIET, deck: Array(9).fill('mystic'), centerDeck, ...more });
 
   it("stops at Ravenous Gorph before its Fate, on Samael's turn", () => {
     const start = at(['shadow-star', 'ravenous-gorph']);
@@ -140,7 +140,7 @@ describe('with Return of the Fallen', () => {
 
   it("goes on with the opponent's turn once Dhartha's Retreat is answered, and replays it", () => {
     const start = at(['shadow-star', 'muramasa', 'snapdragon', 'mephit'], { mode: 'nemesis', constructs: ['dharthas-retreat'] });
-    let session: Session = { seed: 1, mode: 'nemesis', honorPool: 50, sets: ALL_SETS, actions: [], states: [start] };
+    let session: Session = { seed: 1, mode: 'nemesis', honorPool: 50, sets: WITH_FALLEN, actions: [], states: [start] };
     session = perform(session, { type: 'endTurn' });
     expect(opponentFrames(start, current(session))).toHaveLength(1);
     expect(current(session).pending!.step.do).toBe('chooseOne');

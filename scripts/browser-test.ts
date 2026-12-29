@@ -10,7 +10,7 @@ import type { Browser, Page } from 'playwright-core';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 import { CARDS } from '../src/data/cards.generated.ts';
-import { ALL_SETS, BASE_SETS, setNames } from '../src/data/sets.ts';
+import { ALL_SETS, BASE_SETS, SETS, setNames, SUGGESTED_SETS } from '../src/data/sets.ts';
 import type { SetId } from '../src/data/types.ts';
 import type { Action } from '../src/engine/game.ts';
 import { legalActions } from '../src/engine/game.ts';
@@ -18,7 +18,7 @@ import { score } from '../src/engine/score.ts';
 import type { OpponentMode } from '../src/engine/state.ts';
 import type { Session } from '../src/session.ts';
 import { current, deserialize, perform, serialize, startSession } from '../src/session.ts';
-import { imageUrl } from '../src/ui/images.ts';
+import { imageUrl, pictureNames } from '../src/ui/images.ts';
 import { playRandomGame } from './random-player.ts';
 
 const shots = process.argv[2];
@@ -32,6 +32,7 @@ const STAND_IN =
 
 /** Whole games and positions: Fourth Edition alone, unless a test asks for every set. */
 type Sets = readonly SetId[];
+const WITH_FALLEN: Sets = ['fourth-edition', 'return-of-the-fallen'];
 
 const saved = async (page: Page): Promise<Session> => {
   const text = await page.evaluate(() => localStorage.getItem('ascension-simulator'));
@@ -66,12 +67,13 @@ async function check(page: Page): Promise<void> {
     ...state.constructs,
     ...state.trophies,
     ...state.played,
+    ...state.traders.filter((card) => !state.played.includes(card)),
     ...(state.result ? [] : state.hand),
   ];
   const marks = (attribute: string) =>
     page.locator(`[data-${attribute}]`).evaluateAll((all, name) => all.map((element) => element.getAttribute(`data-${name}`)!), attribute);
   assert.deepEqual((await marks('instance')).map(Number), onTable);
-  const places = ['centerDeck', 'opponentCards', ...(state.mode === 'samael' ? [] : ['opponentDiscard']), 'void', 'deck', 'discard'];
+  const places = [...(state.sets.includes('storm-of-souls') ? ['event'] : []), 'centerDeck', 'opponentCards', ...(state.mode === 'samael' ? [] : ['opponentDiscard']), 'void', 'deck', 'discard'];
   assert.deepEqual(await marks('place'), places);
   // The discard pile shows its newest card, and decks never show one.
   const top = page.locator('[data-place=discard] [data-top]').last();
@@ -124,9 +126,11 @@ async function open(browser: Browser, url: string, seed: number, width: number, 
   await page.getByLabel('Seed').fill(String(seed));
   if (mode !== 'samael') await page.getByLabel('Nemesis').check();
   if (mode === 'nemesis-hard') await page.getByLabel('Hard mode').check();
-  const expansion = page.getByLabel('Return of the Fallen');
-  assert(await expansion.isChecked(), 'the expansion is on for a first game');
-  if (sets === BASE_SETS) await expansion.uncheck();
+  for (const { id, name, base } of SETS) {
+    const box = page.getByRole('checkbox', { name });
+    assert.equal(await box.isChecked(), SUGGESTED_SETS.includes(id), `${name} for a first game`);
+    if (!base) await box.setChecked(sets.includes(id));
+  }
   if (mode !== 'samael' && height > 500) await shoot(page, 'new-game');
   await page.getByRole('button', { name: 'Start game' }).click();
   assert.equal((await saved(page)).mode, mode);
@@ -154,8 +158,8 @@ async function playByMouse(browser: Browser, url: string, name: string, seed: nu
     } else if (await page.locator('[data-play-all]').isEnabled()) {
       if (step % 2) await page.locator('.hand .card.live').first().click();
       else await page.locator('[data-play-all]').click();
-    } else if (await page.locator('.constructs .card.live').count()) {
-      await page.locator('.constructs .card.live').first().click();
+    } else if (await page.locator('.strip .card.live').count()) {
+      await page.locator('.strip .card.live').first().click();
     } else if (await page.locator('.supply .card.live, .row .card.live').count()) {
       const cards = page.locator('.supply .card.live, .row .card.live');
       const costs = await cards.locator('.cost').allTextContents();
@@ -1051,13 +1055,13 @@ async function nemesisTie(browser: Browser, url: string) {
 
 /** The expansion's own choices: labelled buttons, cards in the Void and the deck, Fates and Samael the Fallen. */
 async function expansionChoices(browser: Browser, url: string) {
-  const { page, problems } = await open(browser, url, 1, 1366, 768, 'off', 'samael', true, ALL_SETS);
+  const { page, problems } = await open(browser, url, 1, 1366, 768, 'off', 'samael', true, WITH_FALLEN);
   const load = async (session: Session) => {
     await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(session));
     await page.reload();
     await fits(page);
   };
-  const find = (matches: (session: Session) => boolean, pool = 50) => findPosition('samael', matches, pool, ALL_SETS);
+  const find = (matches: (session: Session) => boolean, pool = 50) => findPosition('samael', matches, pool, WITH_FALLEN);
   const step = (session: Session) => current(session).pending?.step;
   const last = async () => (await saved(page)).actions.at(-1)!;
 
@@ -1128,12 +1132,188 @@ async function expansionChoices(browser: Browser, url: string) {
     return trophies.length > 0 && !current(session).pending && hand.some((card) => CARDS.find(({ id }) => id === cards[card])!.type === 'monster');
   }, 200);
   await load(his);
-  assert.equal(await page.locator('.constructs [data-card=samael-the-fallen]').count(), 1);
+  assert.equal(await page.locator('.trophies [data-card=samael-the-fallen]').count(), 1);
   await shoot(page, 'samael-the-fallen');
   await check(page);
   assert.deepEqual(problems, []);
   await page.close();
   return 'expansion: buttons, Fates, the Void, the deck and Samael the Fallen';
+}
+
+/** The current Event, Trophies and the choices that Storm of Souls and Eternal add. */
+async function eventsAndTrophies(browser: Browser, url: string) {
+  const sets: Sets = ['fourth-edition', 'storm-of-souls', 'eternal'];
+  const { page, problems } = await open(browser, url, 1, 1366, 768, 'off', 'nemesis', true, sets);
+  const load = async (session: Session) => {
+    await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(session));
+    await page.reload();
+    await fits(page);
+  };
+  const find = (matches: (session: Session) => boolean) => findPosition('nemesis', matches, 100, sets);
+  const step = (session: Session) => current(session).pending?.step;
+  const named = (session: Session, card: number | null) => card !== null && current(session).cards[card];
+  const last = async () => (await saved(page)).actions.at(-1)!;
+
+  // Before the first Event there is only its place. A new one arrives there by itself.
+  const newEvent = (session: Session) => {
+    const before = current(session);
+    return !before.result && !before.pending && before.event === null && current(perform(session, { type: 'endTurn' })).event !== null;
+  };
+  await load(find(newEvent));
+  assert.equal(await page.locator('.event-strip.none').count(), 1);
+  await page.keyboard.press('e');
+  if (await page.locator('.end-turn.confirming').isVisible()) await page.keyboard.press('e');
+  await still(page);
+  await check(page);
+  assert.equal(await page.locator('[data-event]').count(), 1);
+
+  // The whole Event shows on hover, and after a click until the next one.
+  const trophy = find((session) => {
+    const { event, trophies, pending, result } = current(session);
+    return !pending && !result && named(session, event) === 'arha-rising' && trophies.some((card) => named(session, card) === 'fanatic');
+  });
+  await load(trophy);
+  const strip = page.locator('.event-strip');
+  const preview = page.locator('.preview[data-preview=arha-rising]');
+  await strip.hover();
+  await preview.waitFor();
+  const box = (await preview.boundingBox())!;
+  assert(box.width > 450 && Math.abs(box.height / box.width - 700 / 978) < 0.02, `the Event is shown sideways: ${box.width} x ${box.height}`);
+  await shoot(page, 'event-preview');
+  await page.mouse.move(5, 300);
+  await preview.waitFor({ state: 'detached' });
+
+  // Using a Trophy: the Fanatic draws a card and goes back to its pile.
+  const before = current(trophy);
+  await page.locator('.trophies [data-card=fanatic]').click();
+  assert.equal((await last()).type, 'useCard');
+  await still(page);
+  await check(page);
+  const after = current(await saved(page));
+  assert.deepEqual([after.hand.length, after.piles.fanatic!.length], [before.hand.length + 1, before.piles.fanatic!.length + 1]);
+
+  // Animations made for Events. Each is held at some moments, and must leave nothing behind.
+  const freeze = (time: number) =>
+    page.evaluate((time) => moving().forEach((animation) => {
+      const end = Number(animation.effect!.getComputedTiming().endTime);
+      if (time >= end) return animation.finish();
+      animation.pause();
+      animation.currentTime = time;
+    }), time);
+  const carryOn = () => page.evaluate(() => moving().forEach((animation) => animation.play()));
+  type Entries = ReturnType<typeof current>['log'];
+  const leadsTo = (matches: (news: Entries, session: Session) => boolean) => {
+    let found: Action | undefined;
+    const session = find((session) => {
+      const before = current(session);
+      if (before.pending || before.result) return false;
+      found = legalActions(before).find((action) => {
+        if (action.type !== 'playCard' && action.type !== 'defeat') return false;
+        const after = current(perform(session, action));
+        return !after.pending && matches(after.log.slice(before.log.length), session);
+      });
+      return found !== undefined;
+    });
+    return { session, card: (found as { card: number }).card };
+  };
+  const press = (card: number) => page.locator(`[data-instance="${card}"]`).click();
+
+  const arrival = leadsTo((news, session) => current(session).event !== null && news.some((entry) => entry.type === 'event'));
+  await load(arrival.session);
+  await press(arrival.card);
+  await freeze(1700);
+  assert.equal(await page.locator('.motion .event-shown').count(), 1, 'the new Event is shown large');
+  assert.equal(await page.locator('.motion .event-old').count(), 1, 'the old one waits in its place');
+  assert.equal(await page.locator('.event-face').first().evaluate((face) => getComputedStyle(face).opacity), '0');
+  await shoot(page, 'event-arrives');
+  await carryOn();
+  await still(page);
+  await check(page);
+
+  for (const id of ['void-rising', 'rise-of-the-cult', 'ogo-rising', 'hedron-rising']) {
+    const effect = leadsTo((news, session) =>
+      !news.some((entry) => entry.type === 'event') && news.some((entry) => entry.type === 'eventEffect' && named(session, entry.card) === id));
+    await load(effect.session);
+    await press(effect.card);
+    await freeze(600);
+    assert.equal(await page.locator('.motion .event-spark').count(), 5, `${id} sends out light`);
+    await shoot(page, `event-effect-${id}`);
+    await carryOn();
+    await still(page);
+    await check(page);
+  }
+  await page.getByLabel('Animations').selectOption('Off');
+  await load(arrival.session);
+  await press(arrival.card);
+  assert.equal(await page.locator('.motion > *').count(), 0, 'Off means off for Events too');
+  await page.getByLabel('Animations').selectOption('Normal');
+
+  // Every new kind of question can be read and answered.
+  const kinds = [
+    'returnDiscarded', 'destroy', 'pickUp', 'heroToDeck', 'putUnder', 'returnPrime', 'takeRevealed', 'trophyFromVoid', 'copyFromRow',
+  ] as const;
+  for (const kind of kinds) {
+    const session = find((session) => step(session)?.do === kind);
+    await load(session);
+    assert.equal(await page.locator('.card.live').count(), current(session).pending!.options.length, kind);
+    await shoot(page, `ask-${kind}`);
+    await page.locator('.card.live').first().click();
+    assert.equal((await last()).type, 'choose');
+    await still(page);
+    await check(page);
+  }
+  for (const about of ['peek', 'spend'] as const) {
+    const session = find((session) => {
+      const asked = step(session);
+      return asked?.do === 'chooseOne' && asked.about === about;
+    });
+    await load(session);
+    if (about === 'peek') assert.equal(await page.getByRole('group', { name: 'On top of your Deck' }).locator('.card').count(), 1);
+    await shoot(page, `ask-${about}`);
+    await page.keyboard.press('1');
+    assert.deepEqual(await last(), { type: 'pick', option: 0 });
+    await still(page);
+    await check(page);
+  }
+  assert.deepEqual(problems, []);
+  await page.close();
+
+  // On a phone, a tap shows the Event and the next tap anywhere hides it.
+  const phone = await open(browser, url, 1, 844, 390, 'blocked', 'samael', false, sets);
+  await phone.page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(trophy));
+  await phone.page.reload();
+  await phone.page.locator('.event-strip').tap();
+  await phone.page.locator('.preview[data-preview=arha-rising]').waitFor();
+  await shoot(phone.page, 'event-preview-phone');
+  await phone.page.touchscreen.tap(500, 250);
+  await phone.page.locator('.preview').waitFor({ state: 'detached' });
+  assert.deepEqual(phone.problems, []);
+  await phone.page.close();
+  return 'events and trophies: shown, previewed, used, and every new question answered';
+}
+
+/** A choice of sets from before 0.4 is replaced once. After that the player's own choice is kept. */
+async function setChoice(browser: Browser, url: string) {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  await page.route((address) => !address.href.startsWith(url), (route) => route.abort());
+  await page.goto(url);
+  const chosen = async () => {
+    const all = [];
+    for (const { id, name } of SETS) if (await page.getByRole('checkbox', { name }).isChecked()) all.push(id);
+    return all;
+  };
+  await page.evaluate(() => localStorage.setItem('ascension-simulator-sets', '["fourth-edition","return-of-the-fallen"]'));
+  await page.reload();
+  assert.deepEqual(await chosen(), SUGGESTED_SETS);
+  await page.getByRole('checkbox', { name: 'Storm of Souls' }).check();
+  await page.getByRole('checkbox', { name: 'Eternal' }).uncheck();
+  await page.getByRole('button', { name: 'Start game' }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'New game' }).click();
+  assert.deepEqual(await chosen(), ['fourth-edition', 'storm-of-souls']);
+  await page.close();
+  return 'card sets: reset once, then remembered';
 }
 
 /** Signing in to the private pictures. A stand-in answers for Supabase. */
@@ -1155,7 +1335,7 @@ async function privatePictures(browser: Browser, url: string) {
         ? route.fulfill({ headers, json: { access_token: 'access', refresh_token: 'refresh', expires_in: 3600 } })
         : route.fulfill({ headers, status: 400, json: { error_code: 'invalid_credentials' } });
     }
-    if (pathname.includes('/list/')) return route.fulfill({ headers, json: CARDS.map(({ id }) => ({ name: `${id}.png`, updated_at: '1' })) });
+    if (pathname.includes('/list/')) return route.fulfill({ headers, json: CARDS.map((card) => ({ name: `${pictureNames(card)[0]}.png`, updated_at: '1' })) });
     if (pathname.includes('/authenticated/')) return route.fulfill({ headers, contentType: 'image/svg+xml', body: STAND_IN });
     return route.fulfill({ headers, json: {} });
   });
@@ -1175,7 +1355,7 @@ async function privatePictures(browser: Browser, url: string) {
   await signIn('wrong');
   await dialog.getByText('Wrong email or password.').waitFor();
   await signIn('test-password');
-  await dialog.getByText('84 pictures found').waitFor();
+  await dialog.getByText(`${CARDS.length} pictures found`).waitFor();
   await shoot(page, 'pictures-signed-in');
   await page.keyboard.press('Escape');
   const allShown = () => page.waitForFunction(() =>
@@ -1229,7 +1409,7 @@ async function textCards(browser: Browser, url: string) {
   }
   assert.deepEqual(problems, []);
   await page.close();
-  return 'text cards: all 84 fit at six sizes';
+  return `text cards: all ${CARDS.length} fit at six sizes`;
 }
 
 /** A real position with many Constructs, made busier still, at several sizes. */
@@ -1296,11 +1476,18 @@ try {
     () => carouselScrolling(browser, url),
     () => smallThings(browser, url),
     () => cardImages(browser, url),
-    () => playByMouse(browser, url, 'expansion', 31, 1366, 768, 'off', 'samael', ALL_SETS),
-    () => playByMouse(browser, url, 'expansion-nemesis', 32, 1366, 768, 'working', 'nemesis', ALL_SETS),
+    () => playByMouse(browser, url, 'expansion', 31, 1366, 768, 'off', 'samael', WITH_FALLEN),
+    () => playByMouse(browser, url, 'expansion-nemesis', 32, 1366, 768, 'working', 'nemesis', WITH_FALLEN),
     () => playByMouse(browser, url, 'expansion-phone', 33, 844, 390, 'blocked', 'nemesis-hard', ALL_SETS),
     () => playByKeyboard(browser, url, 34, 'nemesis', true, ALL_SETS),
     () => expansionChoices(browser, url),
+    () => playByMouse(browser, url, 'all-sets', 41, 1366, 768, 'off', 'samael', ALL_SETS),
+    () => playByMouse(browser, url, 'all-sets-nemesis', 42, 1366, 768, 'working', 'nemesis-hard', ALL_SETS),
+    () => playByMouse(browser, url, 'all-sets-phone', 43, 844, 390, 'blocked', 'nemesis', ALL_SETS),
+    () => playByMouse(browser, url, 'eternal', 44, 1366, 768, 'working', 'nemesis', SUGGESTED_SETS),
+    () => playByKeyboard(browser, url, 45, 'nemesis', true, ALL_SETS),
+    () => eventsAndTrophies(browser, url),
+    () => setChoice(browser, url),
     () => privatePictures(browser, url),
   ].filter((test) => String(test).includes(only));
   assert(tests.length > 0, 'no test has that name');

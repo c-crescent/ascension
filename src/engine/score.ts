@@ -6,7 +6,7 @@ export function score(state: GameState, side: Side): number {
   const owned =
     side === 'opponent'
       ? state.opponentCards
-      : [state.deck, state.hand, state.played, state.constructs, state.discard].flat();
+      : [state.deck, state.hand, state.played, state.constructs, state.discard, ...Object.values(state.under)].flat();
   return owned.reduce(
     (total, card) => total + definition(state, card).honor,
     state.honorTokens[side],

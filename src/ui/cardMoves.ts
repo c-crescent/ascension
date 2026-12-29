@@ -5,7 +5,9 @@ import type { CardId, GameState } from '../engine/state.ts';
 export type Place =
   | 'deck' | 'hand' | 'played' | 'constructs' | 'discard' | 'trophies'
   | 'centerDeck' | 'row' | 'void' | 'always' | 'box'
-  | 'opponentCards' | 'opponentDiscard';
+  | 'opponentCards' | 'opponentDiscard'
+  /** The current Event, and cards under Dreamer's Glass. */
+  | 'event' | 'under';
 
 /** What happens to a card, in the order it should be shown. */
 export const STAGES = [
@@ -21,6 +23,7 @@ export const STAGES = [
   'slide', // along the center row
   'recycle', // Void or opponent's discards back to the center deck
   'refill', // center deck to the row
+  'event', // a new Event is shown to everyone, and pushes the old one into the Void
 ] as const;
 export type Stage = (typeof STAGES)[number];
 
@@ -44,6 +47,8 @@ export function placesOf(state: GameState): Place[] {
   for (const zone of ZONES) for (const card of state[zone]) places[card] = zone;
   for (const pile of Object.values(state.piles)) for (const card of pile) places[card] = 'always';
   for (const card of state.row) if (card !== null) places[card] = 'row';
+  for (const card of Object.values(state.under).flat()) places[card] = 'under';
+  if (state.event !== null) places[state.event] = 'event';
   return places;
 }
 
@@ -82,10 +87,12 @@ export function cardMoves(before: GameState, after: GameState, action: Action): 
     switch (to) {
       case 'played':
       case 'constructs':
+      case 'under':
         return add('play', to); // Straight from the deck if Play all drew it on the way.
       case 'hand':
         if (logged(card, 'toHand') || isFromSupply()) return add('acquire', 'hand');
         if (from === 'discard') add('reshuffle', 'deck');
+        if (from === 'constructs') return add('acquire', 'hand');
         return add('draw', 'hand');
       case 'deck':
         return add(isFromSupply() || logged(card, 'toDeck') ? 'acquire' : 'reshuffle', 'deck');
@@ -95,18 +102,21 @@ export function cardMoves(before: GameState, after: GameState, action: Action): 
         if (isFromSupply()) return add('acquire', 'discard');
         return add(logged(card, 'lose') ? 'lose' : 'discard', 'discard');
       case 'row':
+      case 'event':
         if (from !== 'centerDeck') add('recycle', 'centerDeck');
-        return add('refill', 'row');
+        return add(to === 'row' ? 'refill' : 'event', to);
       case 'centerDeck':
         if (from === 'row' && logged(card, 'nemesisDiscard')) add('consume', 'opponentDiscard');
         else if (from === 'row' && logged(card, 'defeat', 'opponent')) add('consume', 'void');
         else if (from === 'row') add(logged(card, 'defeat') ? 'defeat' : 'banish', 'void');
+        else if (from === 'event') add('banish', 'void');
         else if (from !== 'void' && from !== 'opponentDiscard') add('banish', 'void');
         return add('recycle', 'centerDeck');
       case 'opponentCards':
       case 'opponentDiscard':
         return add('consume', to);
       case 'void':
+        if (from === 'event' && after.event !== null) return add('event', 'void');
         if (logged(card, 'defeat', 'opponent')) return add('consume', 'void');
         return add(logged(card, 'defeat') ? 'defeat' : 'banish', 'void');
       case 'always':

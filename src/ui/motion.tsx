@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Action } from '../engine/game.ts';
 import type { CardId, GameState } from '../engine/state.ts';
+import { definition } from '../engine/state.ts';
 import type { CardMove, Place, Stage } from './cardMoves.ts';
 import { cardMoves, STAGES } from './cardMoves.ts';
+import { EVENT_RATIO } from './images.ts';
 
 /*
  * Animations only show how the table got to where it already is. The game has moved on before
@@ -59,6 +61,7 @@ const TIMING: Record<Stage, { time: number; gap: number; lead: number }> = {
   slide: { time: 280, gap: 0, lead: 130 },
   recycle: { time: 220, gap: 45, lead: 170 },
   refill: { time: 320, gap: 90, lead: 0 },
+  event: { time: 1900, gap: 0, lead: 0 },
 };
 /** Everything but the hand carries on while cards are drawn. */
 const AFTER_DRAW = 200;
@@ -69,6 +72,13 @@ const COUNT_TIME = 600;
 const SLAIN_TIME = 700;
 /** A Hero's effect goes to the card that copies it. What it does then starts. */
 const COPY_TIME = 800;
+/** When a new Event, shown large, has shrunk into its place. The rest is its light. */
+const EVENT_LANDS = 0.74;
+/** An Event's effect: its strip lights up, and light flies from it to what it helps. */
+const EFFECT_TIME = 1100;
+const EFFECT_AFTER = 160;
+const EFFECT_GAP = 350;
+const SPARKS = 5;
 const SMOOTH = 'cubic-bezier(0.3, 0, 0.25, 1)';
 
 const PURPLE = 'sepia(0.8) hue-rotate(215deg) saturate(3)';
@@ -147,6 +157,36 @@ function pileBox({ left, top, width, height }: Box): Box {
   return { left: left + (width - wide) / 2, top: top + (height - tall) / 2, width: wide, height: tall };
 }
 
+/** An empty box in the layer, in the colour of an Event. */
+function eventBox(state: GameState, event: CardId, name: string, box: Box): HTMLElement {
+  const { faction, type } = definition(state, event);
+  const element = document.createElement('div');
+  element.className = `${name} ${faction ?? type}`;
+  return place(element, box);
+}
+
+/** A whole Event card, in the middle of the screen. */
+function largeEvent(state: GameState, event: CardId, strip: Element): HTMLElement {
+  const width = Math.min(520, innerWidth * 0.6, (innerHeight * 0.62) / EVENT_RATIO);
+  const height = width * EVENT_RATIO;
+  const card = eventBox(state, event, 'event-shown', { left: (innerWidth - width) / 2, top: (innerHeight - height) / 2, width, height });
+  const { name, text } = definition(state, event);
+  for (const [tag, words] of [['small', 'New Event'], ['b', name], ['p', text]] as const) {
+    card.append(Object.assign(document.createElement(tag), { textContent: words }));
+  }
+  const addPicture = () => {
+    const picture = strip.querySelector<HTMLImageElement>('.scan');
+    if (!picture?.complete || picture.naturalWidth === 0 || card.querySelector('.scan')) return;
+    const copy = picture.cloneNode() as HTMLElement;
+    copy.classList.add('ready');
+    card.append(copy);
+  };
+  addPicture();
+  // Often this Event was never seen before, so its picture arrives on the way.
+  strip.addEventListener('load', addPicture, { capture: true, once: true });
+  return card;
+}
+
 /** When each move starts, in milliseconds. The first one starts at `from`. */
 function schedule(moves: readonly CardMove[], from: number): { starts: number[]; opponentAt: number; total: number } {
   const starts: number[] = [];
@@ -158,7 +198,7 @@ function schedule(moves: readonly CardMove[], from: number): { starts: number[];
     const { gap, lead } = TIMING[stage];
     const isShuffle = stage === 'reshuffle' || stage === 'recycle';
     // New cards stay out of sight until the table has settled.
-    if (stage === 'draw' || stage === 'refill') clock = Math.max(clock, quiet);
+    if (stage === 'draw' || stage === 'refill' || stage === 'event') clock = Math.max(clock, quiet);
     let count = 0;
     moves.forEach((move, index) => {
       if (move.stage !== stage) return;
@@ -192,10 +232,17 @@ export function prepareMotion(
   const news = after.log.slice(before.log.length);
   const copied = news.flatMap((entry) => (entry.type === 'copy' ? [entry.card] : []));
   const { starts, opponentAt, total } = schedule(moves, copied.length > 0 ? COPY_TIME : 0);
+  // A Fanatic's effect is the Event's too. Play all can set off several at once.
+  const effects = news.flatMap((entry): { event: CardId; from?: CardId; to?: CardId | undefined }[] => {
+    if (entry.type === 'eventEffect') return [{ event: entry.card, to: entry.to }];
+    const isFanatic = entry.type === 'trophy' && after.cards[entry.card] === 'fanatic';
+    return isFanatic && before.event !== null ? [{ event: before.event, from: entry.card }] : [];
+  });
   countDelay = scaled(opponentAt);
 
   const find = (card: CardId) => root.querySelector<HTMLElement>(`[data-instance="${card}"]`);
-  const findPile = (name: Place) => root.querySelector(`[data-place="${name}"] .art`)?.getBoundingClientRect();
+  const findPile = (name: Place) => root.querySelector(`[data-place="${name}"] :is(.art, .event-art)`)?.getBoundingClientRect();
+  const oldFace = root.querySelector('.event-face')?.cloneNode(true) as HTMLElement | undefined;
   const seen = new Map<CardId, { element: HTMLElement; box: Box }>();
   for (const { card } of moves) {
     const element = find(card) ?? root.querySelector<HTMLElement>(`[data-choice="${card}"]`);
@@ -207,6 +254,90 @@ export function prepareMotion(
   );
 
   const start = () => {
+    /** Light runs over the Event, a ring leaves it, and sparks fly to what it helps, which lights up. */
+    const showEffect = (event: CardId, from: Box, to: Box | null | undefined, begin: number) => {
+      const add = (name: string, box: Box, frames: Keyframe[], start: number, time: number, easing = 'ease-out') => {
+        const element = eventBox(after, event, name, box);
+        layer.append(element);
+        play(element, frames, { duration: scaled(time), delay: scaled(begin + start), easing, fill: 'both' }, () => element.remove());
+      };
+      const ring = [{ opacity: 0, transform: 'none' }, { opacity: 1, transform: 'scale(1.03)', offset: 0.25 }, { opacity: 0, transform: 'scale(1.16, 1.5)' }];
+      add('event-light', from, [{ opacity: 0, backgroundPosition: '130% 0' }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.7 }, { opacity: 0, backgroundPosition: '-30% 0' }], 0, 620);
+      add('event-ring', from, ring, 0, 620);
+      if (!to) return;
+      const size = 16;
+      const middle = { left: from.left + from.width / 2 - size / 2, top: from.top + from.height / 2 - size / 2, width: size, height: size };
+      const { x, y } = offset(to, middle);
+      for (let spark = 0; spark < SPARKS; spark++) {
+        // They fan out at first, and meet again at the end.
+        const side = spark - (SPARKS - 1) / 2;
+        const spread = { x: x * 0.4 + side * 34, y: y * 0.4 - Math.abs(side) * 14 };
+        add('event-spark', middle, [
+          { opacity: 0, transform: 'scale(0.3)' },
+          { opacity: 1, transform: `translate(${spread.x}px, ${spread.y}px) scale(1.2)`, offset: 0.45 },
+          { opacity: 1, transform: `translate(${x}px, ${y}px) scale(0.7)`, offset: 0.95 },
+          { opacity: 0, transform: `translate(${x}px, ${y}px) scale(0.2)` },
+        ], 180 + spark * 45, 460, SMOOTH);
+      }
+      add('event-ring', to, ring, 600, EFFECT_TIME - 600);
+    };
+
+    /** A new Event turns over in the middle of the screen, stays a moment, then shrinks into its strip. */
+    const showEvent = (event: CardId, box: Box, start: number) => {
+      const { time } = TIMING.event;
+      const options = { duration: scaled(time), delay: scaled(start), easing: 'linear', fill: 'both' as const };
+      const face = strip!.querySelector<HTMLElement>('.event-face');
+      if (face) play(face, [{ opacity: 0 }, { opacity: 0, offset: EVENT_LANDS - 0.02 }, { opacity: 1, offset: EVENT_LANDS }, { opacity: 1 }], options, () => {});
+      const card = largeEvent(after, event, strip!);
+      const { left, top, width, height } = card.style;
+      const shownAt = { left: parseFloat(left), top: parseFloat(top), width: parseFloat(width), height: parseFloat(height) };
+      const deck = findPile('centerDeck');
+      const first = deck ? offset(pileBox(deck), shownAt) : { x: 0, y: 0, scale: 0.2 };
+      const last = offset(box, shownAt);
+      // At the end only the band of the card that the strip shows is left.
+      const band = Math.max(0, (1 - box.height / (box.width * EVENT_RATIO)) * 50);
+      const frames: Keyframe[] = [
+        { transform: at(first, 180), opacity: 0, clipPath: 'inset(0% round 12px)', easing: SMOOTH },
+        { transform: at({ x: first.x * 0.85, y: first.y * 0.85, scale: first.scale }, 160), opacity: 1, offset: 0.03, easing: SMOOTH },
+        { transform: at({ x: 0, y: 0, scale: 1.04 }), opacity: 1, offset: 0.27, easing: 'ease-out' },
+        { transform: at(HOME), clipPath: 'inset(0% round 12px)', opacity: 1, offset: 0.6, easing: SMOOTH },
+        { transform: at(last), clipPath: `inset(${band}% 0% round 12px)`, opacity: 1, offset: EVENT_LANDS },
+        { transform: at(last), clipPath: `inset(${band}% 0% round 12px)`, opacity: 0, offset: EVENT_LANDS + 0.03 },
+        { transform: at(last), clipPath: `inset(${band}% 0% round 12px)`, opacity: 0 },
+      ];
+      // The table dims in the Event's colour, and light bursts from behind the card.
+      const glow = eventBox(after, event, 'event-glow', { left: 0, top: 0, width: innerWidth, height: innerHeight });
+      const burst = eventBox(after, event, 'event-burst', shownAt);
+      layer.append(glow, burst, card);
+      play(glow, [{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 1, offset: 0.6 }, { opacity: 0, offset: EVENT_LANDS }, { opacity: 0 }], options, () => glow.remove());
+      play(burst, [
+        { opacity: 0, transform: 'scale(0.4) rotate(0deg)', offset: 0 },
+        { opacity: 0, transform: 'scale(0.4) rotate(0deg)', offset: 0.18 },
+        { opacity: 1, transform: 'scale(1.35) rotate(12deg)', offset: 0.32 },
+        { opacity: 0, transform: 'scale(1.6) rotate(30deg)', offset: 0.62 },
+        { opacity: 0 },
+      ], options, () => burst.remove());
+      play(card, frames, options, () => card.remove());
+      showEffect(event, box, null, start + time * EVENT_LANDS - 40);
+    };
+
+    /** The old Event stays in its place until the new one lands on it. */
+    const pushOut = (event: CardId, box: Box, start: number) => {
+      const old = eventBox(after, event, 'event-art event-old', box);
+      if (oldFace) old.append(oldFace);
+      const target = findPile('void');
+      const end = target ? offset(pileBox(target), box) : { x: 0, y: 0, scale: 0.2 };
+      const { time } = TIMING.event;
+      const options = { duration: scaled(time), delay: scaled(start), easing: 'linear', fill: 'both' as const };
+      layer.append(old);
+      play(old, [
+        { transform: at(HOME), opacity: 1, filter: 'none' },
+        { transform: at(HOME), opacity: 1, filter: 'none', offset: 0.6, easing: SMOOTH },
+        { transform: `${at({ x: end.x, y: end.y, scale: 0.2 })} rotate(200deg)`, opacity: 0, filter: 'brightness(0.6)', offset: 0.85 },
+        { transform: `${at({ x: end.x, y: end.y, scale: 0.2 })} rotate(200deg)`, opacity: 0, filter: 'brightness(0.6)' },
+      ], options, () => old.remove());
+    };
+
     const shuffled: Partial<Record<Stage, number>> = {};
     const fly = (ghost: HTMLElement, frames: Keyframe[], stage: Stage, start: number, time = TIMING[stage].time) => {
       layer.append(ghost);
@@ -219,9 +350,26 @@ export function prepareMotion(
       play(element, frames, options, () => delete element.dataset.moving);
     };
 
+    // Measured before anything moves. The first Event brings a new strip.
+    const strip = root.querySelector<HTMLElement>('.event-strip');
+    const stripBox = strip?.getBoundingClientRect();
+    const helped = effects.map((effect) => {
+      const target = effect.to !== undefined ? find(effect.to) : root.querySelector('[data-total=player]');
+      return target ? seenBox(target) : null;
+    });
+
+    if (stripBox) effects.forEach((effect, index) => {
+      const source = effect.from === undefined ? undefined : seen.get(effect.from)?.box;
+      showEffect(effect.event, source ?? stripBox, source ? stripBox : helped[index], EFFECT_AFTER + index * EFFECT_GAP);
+    });
+
     moves.forEach((move, index) => {
       const { card, stage, from, to } = move;
       const start = starts[index]!;
+      if (stage === 'event') {
+        if (stripBox) (to === 'event' ? showEvent : pushOut)(card, stripBox, start);
+        return;
+      }
       const landsAt = start + TIMING[stage].time * 0.9;
       // A discard pile shows its newest card only once that card has landed.
       const top = root.querySelector<HTMLElement>(`[data-place="${to}"] [data-top="${card}"]`);
@@ -295,7 +443,8 @@ export function prepareMotion(
         ], stage, start);
         return;
       }
-      const pile = findPile(to) ?? root.querySelector(`.piles [data-card="${after.cards[card]}"]`)?.getBoundingClientRect();
+      const owner = to === 'under' && Object.entries(after.under).find(([, cards]) => cards.includes(card))?.[0];
+      const pile = (owner && find(Number(owner))?.getBoundingClientRect()) || findPile(to) || root.querySelector(`.piles [data-card="${after.cards[card]}"]`)?.getBoundingClientRect();
       // A banished starting card leaves the game, so it shrinks away on the spot.
       const end = pile ? offset(pileBox(pile), source) : { x: 0, y: 0, scale: 0.2 };
       // The Void pulls cards in, turning.
@@ -340,7 +489,8 @@ export function prepareMotion(
       ], 'play', 0, COPY_TIME);
     }
   };
-  return { start, time: scaled(total) };
+  const effectsEnd = effects.length > 0 ? EFFECT_AFTER + (effects.length - 1) * EFFECT_GAP + EFFECT_TIME : 0;
+  return { start, time: scaled(Math.max(total, effectsEnd)) };
 }
 
 /** The moving card that can be seen at this point, if any. */
