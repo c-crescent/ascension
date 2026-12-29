@@ -341,7 +341,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                       <p>You need more Honor than {opponent}, so a tie is a loss.</p>
                     )}
                     <p class="hint">
-                      Seed {session.seed}, {MODE_LABELS[session.mode]}
+                      Seed {session.seed}, {MODE_LABELS[session.mode]}, Honor Pool of {session.honorPool}
                     </p>
                     <button type="button" class="primary" onClick={onNewGame}>
                       Play again

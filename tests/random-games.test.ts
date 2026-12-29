@@ -10,14 +10,14 @@ import { allCards } from './helpers.ts';
 const STYLES: readonly Style[] = ['anything', 'busy', 'saver'];
 
 /** Returns what is wrong with a state, or null. Plain checks: expect() is slow per move. */
-function problem(state: GameState): string | null {
+function problem(state: GameState, honorPool = 50): string | null {
   const seen = new Uint8Array(state.cards.length);
   const cards = allCards(state);
   for (const card of cards) seen[card]!++;
   if (cards.length !== 151 || seen.some((count) => count !== 1)) return 'a card was lost or duplicated';
   if (state.runes < 0 || state.mechanaRunes < 0 || state.power < 0 || state.honorPool < 0) return 'a resource is negative';
   const tokens = state.honorTokens.player + state.honorTokens.opponent;
-  if (state.honorPool !== Math.max(0, 50 - tokens)) return 'the Honor Pool does not add up';
+  if (state.honorPool !== Math.max(0, honorPool - tokens)) return 'the Honor Pool does not add up';
   if (state.pending === null && state.steps.length > 0) return 'an effect was left unfinished';
   if (state.pending?.options.length === 0) return 'a choice has no options';
   if (state.row.length !== 6) return 'the row does not have 6 slots';
@@ -45,6 +45,17 @@ it.each<OpponentMode>(['samael', 'nemesis', 'nemesis-hard'])('plays 1,000 random
   }
   // The games really exercise the cards: each was played or defeated at least once.
   expect(CARDS.filter((card) => !seen.has(card.id)).map((card) => card.id)).toEqual([]);
+}, 60_000);
+
+it.each([100, 150, 200])('plays 90 random games with an Honor Pool of %i', (honorPool) => {
+  for (let seed = 0; seed < 90; seed++) {
+    const mode = (['samael', 'nemesis', 'nemesis-hard'] as const)[Math.floor(seed / 3) % 3]!;
+    const { state } = playRandomGame(seed, STYLES[seed % 3]!, (current) => {
+      const found = problem(current, honorPool);
+      if (found) throw new Error(`Seed ${seed}: ${found}`);
+    }, mode, honorPool);
+    expect(state.honorPool).toBe(0);
+  }
 }, 60_000);
 
 it('gives the same game for the same seed and moves, even through JSON', () => {

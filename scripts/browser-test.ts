@@ -201,6 +201,19 @@ async function smallThings(browser: Browser, url: string) {
   await page.getByRole('button', { name: 'Cancel' }).click();
   assert.equal(current(await saved(page)).turn, 2);
 
+  // The Honor Pool can be chosen, is kept after a reload, and is suggested for the next game.
+  await page.getByRole('button', { name: 'New game' }).click();
+  assert(await page.getByLabel('50', { exact: true }).isChecked());
+  await page.locator('.sizes').getByText('150').click();
+  await shoot(page, 'new-game-pool');
+  await page.getByRole('button', { name: 'Start game' }).click();
+  await page.reload();
+  assert.equal(current(await saved(page)).honorPool, 150);
+  await check(page);
+  await page.getByRole('button', { name: 'New game' }).click();
+  assert(await page.getByLabel('150').isChecked());
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
   await page.evaluate(() => localStorage.setItem('ascension-simulator', '{'));
   await page.reload();
   await page.getByText('could not be loaded').waitFor();

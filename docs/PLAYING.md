@@ -41,7 +41,10 @@ Nemesis is a fan-made variant, "MO's Realms Solo Variant" by mo7189. The new car
 If it has nothing to take, it gains 5 Honor instead. If cards are tied, you may be asked to pick
 which one it takes.
 
-The **seed** is optional. The same seed and opponent give the same shuffle, so you can replay a
+The **Honor Pool** can be 50, 100, 150 or 200. The solo rule is 50; bigger pools make longer
+games, and usually easier ones because your deck has more time to grow.
+
+The **seed** is optional. The same seed and settings give the same shuffle, so you can replay a
 game or share it.
 
 ## Your turn
@@ -88,7 +91,7 @@ itself if a picture is missing.
 
 ## Winning
 
-The Honor Pool holds 50. When it runs out, the game ends at the end of that turn, yours or your
+When the Honor Pool runs out, the game ends at the end of that turn, yours or your
 opponent's. Your score is your Honor tokens plus the worth of every card you own. You need **more**
 Honor than your opponent, so a tie is a loss.
 

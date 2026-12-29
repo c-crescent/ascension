@@ -10,6 +10,8 @@ export type OpponentMode = 'samael' | 'nemesis' | 'nemesis-hard';
 
 export const ROW_SIZE = 6;
 export const HAND_SIZE = 5;
+/** Sizes to choose from. The first is the one in the solo rules. */
+export const HONOR_POOLS: readonly number[] = [50, 100, 150, 200];
 export const HONOR_POOL = 50;
 
 export interface GameState {

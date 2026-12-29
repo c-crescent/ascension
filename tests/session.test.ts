@@ -35,10 +35,11 @@ describe('sessions', () => {
   it.each([
     ['not JSON', '{'],
     ['another version', JSON.stringify({ version: 99, seed: 1, mode: 'samael', actions: [] })],
-    ['a bad seed', JSON.stringify({ version: 1, seed: -1, mode: 'samael', actions: [] })],
-    ['an illegal move', JSON.stringify({ version: 1, seed: 1, mode: 'samael', actions: [{ type: 'playCard', card: 150 }] })],
-    ['an unknown opponent', JSON.stringify({ version: 1, seed: 1, mode: 'nobody', actions: [] })],
-    ['missing moves', JSON.stringify({ version: 1, seed: 1, mode: 'samael' })],
+    ['a bad seed', JSON.stringify({ version: 2, seed: -1, mode: 'samael', actions: [] })],
+    ['an illegal move', JSON.stringify({ version: 2, seed: 1, mode: 'samael', actions: [{ type: 'playCard', card: 150 }] })],
+    ['an unknown opponent', JSON.stringify({ version: 2, seed: 1, mode: 'nobody', actions: [] })],
+    ['an unknown Honor Pool', JSON.stringify({ version: 2, seed: 1, mode: 'samael', honorPool: 60, actions: [] })],
+    ['missing moves', JSON.stringify({ version: 2, seed: 1, mode: 'samael' })],
   ])('rejects a save with %s', (_label, text) => {
     expect(deserialize(text)).toBeNull();
   });
@@ -60,7 +61,7 @@ it.each(['nemesis', 'nemesis-hard'] as const)('saves and undoes a %s game', (mod
 });
 
 describe('play all', () => {
-  const from = (state: ReturnType<typeof arrange>): Session => ({ seed: 1, mode: 'samael', actions: [], states: [state] });
+  const from = (state: ReturnType<typeof arrange>): Session => ({ seed: 1, mode: 'samael', honorPool: 50, actions: [], states: [state] });
 
   it('plays the hand and any cards drawn, one undo step each', () => {
     const start = from(arrange({ row: [], hand: ['militia', 'spike-vixen', 'shadow-star'], deck: ['mystic'] }));
@@ -75,4 +76,12 @@ describe('play all', () => {
     expect(state.pending).not.toBeNull();
     expect(names(state, state.hand)).toEqual(['mystic']);
   });
+});
+
+it('saves the size of the Honor Pool, and uses 50 for saves without one', () => {
+  const session = startSession(9, 'samael', 150);
+  expect(current(session).honorPool).toBe(150);
+  expect(deserialize(serialize(session))).toEqual(session);
+  const old = JSON.stringify({ version: 2, seed: 9, mode: 'samael', actions: [] });
+  expect(deserialize(old)).toEqual(startSession(9));
 });

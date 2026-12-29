@@ -78,7 +78,8 @@ Put those behind one opponent interface and share everything else.
 
 From the rulebook (p14). In Nemesis mode, "Samael" below means the Nemesis, and the
 "takes the two rightmost" step is replaced by the Nemesis turn:
-- Honor Pool of 50. The center row slides right to fill gaps and refills on the left.
+- Honor Pool of 50 by default; the player can choose 100, 150 or 200 instead (added by the project
+  owner). The center row slides right to fill gaps and refills on the left.
 - After each player turn, Samael takes the two rightmost center row cards.
 - Heroes and Constructs he takes are set aside and count for his score. Monsters go to the
   Void and give him only their Honor; every other part of the reward is ignored.
@@ -221,7 +222,7 @@ How the engine handles effects:
 
 How the interface works (`src/ui/`, Preact):
 - `src/session.ts` keeps every position, so undo is unlimited, back to the start of
-  the game (decided by the project owner). Saves in the browser hold only the seed and moves,
+  the game (decided by the project owner). Saves in the browser hold only the settings and moves,
   and loading replays them. A rules change can make an old save unloadable; the page says so.
 - The interface asks the engine what is legal and never decides rules itself.
 - `src/ui/images.ts` builds every image link. Every card on the table shows its

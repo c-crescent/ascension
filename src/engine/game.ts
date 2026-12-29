@@ -25,7 +25,7 @@ export type Action =
   | { type: 'choose'; card: CardId | null }
   | { type: 'endTurn' };
 
-export function newGame(seed: number, mode: OpponentMode = 'samael'): GameState {
+export function newGame(seed: number, mode: OpponentMode = 'samael', honorPool = HONOR_POOL): GameState {
   const cards: string[] = [];
   const centerDeck: CardId[] = [];
   const deck: CardId[] = [];
@@ -63,7 +63,7 @@ export function newGame(seed: number, mode: OpponentMode = 'samael'): GameState 
     pending: null,
     opponentCards: [],
     opponentDiscard: [],
-    honorPool: HONOR_POOL,
+    honorPool,
     honorTokens: { player: 0, opponent: 0 },
     result: null,
     log: [],

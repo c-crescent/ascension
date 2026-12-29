@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { OpponentMode } from '../engine/state.ts';
+import { HONOR_POOL, HONOR_POOLS } from '../engine/state.ts';
 import type { Session } from '../session.ts';
 import { deserialize, MAX_SEED, parseSeed, serialize, startSession } from '../session.ts';
 import { Game } from './Game.tsx';
@@ -30,13 +31,15 @@ function save(session: Session): boolean {
 }
 
 interface NewGameProps {
-  /** The opponent to suggest: the one from the last game. */
+  /** The settings to suggest: the ones from the last game. */
   mode: OpponentMode;
-  onStart: (seed: number, mode: OpponentMode) => void;
+  honorPool: number;
+  onStart: (seed: number, mode: OpponentMode, honorPool: number) => void;
   onCancel?: () => void;
 }
 
-function NewGame({ mode, onStart, onCancel }: NewGameProps) {
+function NewGame({ mode, honorPool, onStart, onCancel }: NewGameProps) {
+  const [pool, setPool] = useState(honorPool);
   const [text, setText] = useState('');
   const [nemesis, setNemesis] = useState(mode !== 'samael');
   const [hard, setHard] = useState(mode === 'nemesis-hard');
@@ -51,11 +54,12 @@ function NewGame({ mode, onStart, onCancel }: NewGameProps) {
         onStart(
           seed ?? crypto.getRandomValues(new Uint32Array(1))[0]!,
           !nemesis ? 'samael' : hard ? 'nemesis-hard' : 'nemesis',
+          pool,
         );
       }}
     >
       <h2>New game</h2>
-      <p>Finish with more Honor than your opponent when the Honor Pool of 50 runs out.</p>
+      <p>Finish with more Honor than your opponent when the Honor Pool runs out.</p>
       <fieldset>
         <legend>Opponent</legend>
         <label class="option">
@@ -89,6 +93,18 @@ function NewGame({ mode, onStart, onCancel }: NewGameProps) {
             </span>
           </label>
         )}
+      </fieldset>
+      <fieldset>
+        <legend>Honor Pool</legend>
+        <div class="sizes">
+          {HONOR_POOLS.map((size) => (
+            <label key={size}>
+              <input type="radio" name="pool" checked={pool === size} onChange={() => setPool(size)} />
+              {size}
+            </label>
+          ))}
+        </div>
+        <small class="hint">{HONOR_POOL} is the solo rule. Bigger pools make longer, usually easier games.</small>
       </fieldset>
       {onCancel && <p>This replaces your current game.</p>}
       <label>
@@ -127,8 +143,8 @@ export function App() {
     setSession(next);
     setSaveFailed(!save(next));
   };
-  const start = (seed: number, mode: OpponentMode) => {
-    update(startSession(seed, mode));
+  const start = (seed: number, mode: OpponentMode, honorPool: number) => {
+    update(startSession(seed, mode, honorPool));
     setChoosingNew(false);
   };
 
@@ -137,7 +153,12 @@ export function App() {
       <div class="start">
         <h1>Ascension</h1>
         {loaded.problem && session === null && <p role="alert">{loaded.problem}</p>}
-        <NewGame mode={session?.mode ?? 'samael'} onStart={start} onCancel={session ? () => setChoosingNew(false) : undefined} />
+        <NewGame
+          mode={session?.mode ?? 'samael'}
+          honorPool={session?.honorPool ?? HONOR_POOL}
+          onStart={start}
+          onCancel={session ? () => setChoosingNew(false) : undefined}
+        />
       </div>
     );
   }

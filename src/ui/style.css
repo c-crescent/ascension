@@ -31,7 +31,7 @@ button { cursor: pointer; }
 button:disabled { opacity: 0.5; cursor: default; }
 .buttons .primary, .panel > .primary { background: var(--gold); border-color: var(--gold); color: #201800; font-weight: 600; }
 
-.start { max-width: 440px; margin: 10vh auto; padding: 0 16px; display: grid; gap: 16px; }
+.start { max-width: 440px; margin: 5vh auto; padding: 0 16px; display: grid; gap: 16px; }
 .panel { padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .new-game { display: grid; gap: 12px; }
 .new-game h2 { font-size: 18px; color: var(--ink); }
@@ -40,6 +40,11 @@ button:disabled { opacity: 0.5; cursor: default; }
 .new-game .option { grid-template-columns: auto 1fr; gap: 10px; align-items: start; cursor: pointer; }
 .option small { display: block; color: var(--soft); }
 .option input { margin-top: 3px; }
+.sizes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.new-game .sizes label { display: block; padding: 7px 0; text-align: center; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.new-game .sizes label:has(:checked) { border-color: var(--gold); background: #f2c14e26; font-weight: 700; }
+.new-game .sizes label:has(:focus-visible) { outline: 2px solid var(--gold); outline-offset: 2px; }
+.new-game .sizes input { position: absolute; width: 1px; opacity: 0; }
 .option.hard { margin-left: 24px; }
 
 /*
