@@ -1,6 +1,6 @@
 import { EFFECTS } from '../cards/effects.ts';
 import type { CardType } from '../data/types.ts';
-import { addLog } from './log.ts';
+import { addLog, logEventEffect } from './log.ts';
 import {
   acquireCard,
   banishCard,
@@ -445,6 +445,7 @@ function runChosen(state: GameState, step: Step, card: CardId): void {
       break;
     case 'returnDiscarded':
       state.used.push('event:arha-rising');
+      logEventEffect(state, 'arha-rising', card);
       removeFrom(state.discard, card);
       state.hand.push(card);
       addLog(state, { type: 'toHand', card });

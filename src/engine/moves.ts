@@ -1,6 +1,6 @@
 import type { Ability } from '../cards/effects.ts';
 import { EFFECTS } from '../cards/effects.ts';
-import { addLog } from './log.ts';
+import { addLog, logEventEffect } from './log.ts';
 import type { CardId, GameState } from './state.ts';
 import { definition } from './state.ts';
 import type { Step } from './steps.ts';
@@ -22,15 +22,13 @@ export function controls(state: GameState, id: string): CardId[] {
 
 /** The only place that decides this, because some cards and an Event change it. */
 export function isMechanaConstruct(state: GameState, card: CardId): boolean {
-  const { type, faction } = definition(state, card);
-  if (type !== 'construct') return false;
-  return (
-    faction === 'mechana' ||
-    state.allMechana ||
-    controls(state, 'hedron-link-device').length > 0 ||
-    currentEvent(state) === 'hedron-rising'
-  );
+  if (definition(state, card).type !== 'construct') return false;
+  return isMechanaAnyway(state, card) || currentEvent(state) === 'hedron-rising';
 }
+
+/** Whether a Construct is a Mechana Construct without help from an Event. */
+export const isMechanaAnyway = (state: GameState, card: CardId): boolean =>
+  definition(state, card).faction === 'mechana' || state.allMechana || controls(state, 'hedron-link-device').length > 0;
 
 export const isLifebound = (state: GameState, card: CardId) =>
   definition(state, card).faction === 'lifebound' || state.alsoLifebound.includes(card);
@@ -198,6 +196,7 @@ export function defeatCard(state: GameState, card: CardId, to?: 'centerBottom', 
     moveDefeated(state, card, to);
   }
 
+  if (extra > 0) logEventEffect(state, 'rise-of-the-cult');
   gainHonor(state, 'player', (rewardHonor ?? 0) + extra);
   if (fromCenter) {
     state.rowMonstersDefeated++;
@@ -212,6 +211,7 @@ export function defeatCard(state: GameState, card: CardId, to?: 'centerBottom', 
     for (const jar of controls(state, 'canopic-jar')) if (useTrigger(state, jar)) state.runes++;
     if (wasVoidRising && !state.used.includes('event:void-rising')) {
       state.used.push('event:void-rising');
+      logEventEffect(state, 'void-rising');
       gainHonor(state, 'player', 1);
     }
   }

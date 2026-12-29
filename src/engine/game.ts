@@ -2,9 +2,9 @@ import { EFFECTS, HELPERS } from '../cards/effects.ts';
 import { CARDS } from '../data/cards.generated.ts';
 import { BASE_SETS } from '../data/sets.ts';
 import type { CardDef, SetId } from '../data/types.ts';
-import { addLog } from './log.ts';
+import { addLog, logEventEffect } from './log.ts';
 import { nemesisReveal } from './opponents.ts';
-import { banishTrophy, buy, buyable, controls, isLifebound, isMechanaConstruct, trophyOf, useTrigger, whyUnaffordable } from './moves.ts';
+import { banishTrophy, buy, buyable, controls, isLifebound, isMechanaAnyway, isMechanaConstruct, trophyOf, useTrigger, whyUnaffordable } from './moves.ts';
 import { shuffle } from './rng.ts';
 import { finishIfPoolEmpty } from './score.ts';
 import type { Step } from './steps.ts';
@@ -170,6 +170,7 @@ function playCard(state: GameState, card: CardId): void {
   if (type === 'construct') {
     state.constructs.push(card);
     if (isMechanaConstruct(state, card)) {
+      if (!isMechanaAnyway(state, card)) logEventEffect(state, 'hedron-rising', card);
       for (const [id, step] of ON_MECHANA) {
         for (const other of controls(state, id)) if (useTrigger(state, other)) state.steps.push(step);
       }
@@ -183,6 +184,7 @@ function playCard(state: GameState, card: CardId): void {
   state.played.push(card);
   if (currentEvent(state) === 'ogo-rising' && !state.used.includes('event:ogo-rising')) {
     state.used.push('event:ogo-rising');
+    if (!isLifebound(state, card)) logEventEffect(state, 'ogo-rising', card);
     state.alsoLifebound.push(card);
   }
   if (isLifebound(state, card)) {

@@ -1,7 +1,7 @@
 # How to play
 
-A solo browser version of *Ascension: Fourth Edition*, with the *Return of the Fallen* expansion. You build a deck, defeat Monsters and
-try to finish with more Honor than your opponent.
+A solo browser version of *Ascension: Fourth Edition*, with the *Return of the Fallen* and *Storm of Souls*
+expansions and the *Eternal* add-on. You build a deck, defeat Monsters and try to finish with more Honor than your opponent.
 
 ## Start the game
 
@@ -43,19 +43,42 @@ which one it takes.
 
 ## Choose the card sets
 
-**Fourth Edition** is always in the game. **Return of the Fallen** adds 65 cards to the Center Deck. It is
-ticked for your first game, and after that the game remembers your choice. Expect a longer Center Deck,
-more questions and a slightly harder game.
+**Fourth Edition** is always in the game. The other sets each have a switch:
 
-What is new in the expansion:
+| Set | For a first game | What it adds |
+|---|---|---|
+| **Eternal** | On | Up to 63 cards, mostly simple ones |
+| **Return of the Fallen** | Off | 65 cards, with Fates |
+| **Storm of Souls** | Off | 101 cards, with Events and Trophies |
+
+After that the game remembers your choice. Version 0.4 sets everyone's choice back to these defaults once. A
+saved game always keeps the sets it started with.
+
+Each set makes the Center Deck longer. A card that Eternal shares with another set is not added twice: you get
+Eternal's version of it.
+
+### Return of the Fallen
 
 - **Fate:** an effect that happens when a card enters the Center Row, even on your opponent's turn. The card
   glows purple. If you get to choose something, the game asks.
 - **The Void:** some cards let you acquire or defeat cards that are in the Void, at their normal cost.
-- **Samael the Fallen:** defeat him and he stays beside your Constructs. From then on you can keep the
+- **Samael the Fallen:** defeat him and he stays in front of you. From then on you can keep the
   Monsters you defeat, and play them for Power equal to their cost.
 
-The [expansion rules](return_of_the_fallen_rules.md) list every ruling.
+### Storm of Souls
+
+- **Events:** an Event is a rule that applies until the next Event comes. It never sits in the Center Row. The
+  current one shows as a strip above your Runes: hover over it or tap it to see the whole card. Events help only
+  you. There are five in the whole deck, so some games see none.
+- **Trophy Monsters:** defeat one and it stays in front of you, beside your Constructs. Click it on your turn to
+  banish it for its effect, now or later.
+- **The Fanatic:** a fourth card that is always available, at the top left. You can hold one. What its Trophy does
+  depends on the current Event, and without an Event you keep it.
+
+Some of its cards have a Fate too.
+
+Every ruling is listed for [Return of the Fallen](return_of_the_fallen_rules.md),
+[Storm of Souls](storm_of_souls_rules.md) and [Eternal](eternal_rules.md).
 
 ## Other settings
 
@@ -77,6 +100,7 @@ You can do these in any order, as often as you like. Cards you can use have a go
 - **Acquire** a Hero or Construct with Runes. It goes to your Discard Pile, so you draw it later.
 - **Defeat** a Monster with Power to gain its reward.
 - **Mystic, Heavy Infantry and Cultist** are always available, at the top left.
+- **Use a Trophy** by clicking it, if you have one.
 
 **Play all** plays your whole hand and stops if a card needs a choice.
 
@@ -92,7 +116,7 @@ your Hand. A choice between two effects shows two buttons.
 
 - **"Next" label:** the two cards your opponent takes or discards next.
 - **Line above your Hand:** what your opponent just did, or what you need to choose.
-- **Your Constructs** are on the left above your Hand, and the Heroes you played are on the right.
+- **Your Constructs** are on the left above your Hand, then your Trophies. The Heroes you played are on the right.
 - **Gold star at the bottom of a card:** the Honor it gives you at the end of the game.
 - **For Mechana Constructs:** Runes from cards like Watchmaker's Altar. They are spent first.
 - **Samael's Pool** (or Nemesis' Pool) holds the cards your opponent owns, and **the Void** the cards
@@ -108,6 +132,9 @@ arrow lights up when a card you can use is out of sight on that side.
 
 **Animations** in the top bar can be Normal, Fast or Off. You never have to wait for them: any click or
 key finishes them at once and still counts.
+
+**A new Event** is shown large for a moment before it takes its place. When the current Event does something
+for you, its strip lights up and sparks fly to what it helped.
 
 **The Nemesis' turn** stops for a moment at its trigger card, to explain what it will do. The cards it
 will take from the row or from you have a red outline. Any click or key skips to the end. **Replay**, beside the

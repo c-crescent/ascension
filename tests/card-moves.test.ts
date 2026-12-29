@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { playRandomGame } from '../scripts/random-player.ts';
-import { BASE_SETS } from '../src/data/sets.ts';
+import { ALL_SETS, BASE_SETS } from '../src/data/sets.ts';
 import type { Action } from '../src/engine/game.ts';
 import { newGame } from '../src/engine/game.ts';
 import type { GameState } from '../src/engine/state.ts';
 import type { CardMove } from '../src/ui/cardMoves.ts';
 import { cardMoves, placesOf, STAGES } from '../src/ui/cardMoves.ts';
-import { act, arrange, choose, endTurn, WITH_FALLEN } from './helpers.ts';
+import { act, arrange, choose, endTurn, WITH_FALLEN, WITH_STORM } from './helpers.ts';
 
 const ROW = ['mephit', 'arha-initiate', 'wolf-shaman', 'spike-vixen', 'earth-tyrant', 'landtalker'];
 const PLAY: Action = { type: 'playCard', card: 0 };
@@ -34,9 +34,9 @@ it.each(['samael', 'nemesis', 'nemesis-hard'] as const)('explains every card in 
   const seen = new Set<string>();
   for (let seed = 0; seed < 150; seed++) {
     const honorPool = seed % 2 ? 50 : 200; // Long games empty the center deck.
-    const sets = seed % 4 < 2 ? WITH_FALLEN : BASE_SETS;
+    const sets = [WITH_FALLEN, ALL_SETS, BASE_SETS][seed % 3]!;
     let before = newGame(seed, mode, honorPool, sets);
-    playRandomGame(seed, (['anything', 'busy', 'saver'] as const)[seed % 3]!, (after, action) => {
+    playRandomGame(seed, (['anything', 'busy', 'saver'] as const)[Math.floor(seed / 3) % 3]!, (after, action) => {
       const moves = cardMoves(before, after, action);
       const found = problem(before, after, moves);
       if (found) throw new Error(`Seed ${seed}, ${JSON.stringify(action)}: ${found}`);
@@ -68,6 +68,23 @@ describe('single moves', () => {
       'refill: muramasa centerDeck > row',
     ]);
     expect(moves.map(({ fromSlot, toSlot }) => [fromSlot, toSlot])).toEqual([[2, undefined], [1, 2], [0, 1], [undefined, 0]]);
+  });
+
+  it('shows a new Event last, when it pushes the old one into the Void', () => {
+    const start = arrange({ sets: WITH_STORM, row: ROW, power: 3, event: 'arha-rising', centerDeck: ['muramasa', 'ogo-rising'] });
+    const moves = cardMoves(start, act(start, 'defeat', 'mephit'), { type: 'defeat', card: 0 });
+    expect(read(start, moves).slice(-3).sort()).toEqual([
+      'event: arha-rising event > void',
+      'event: ogo-rising centerDeck > event',
+      'refill: muramasa centerDeck > row',
+    ]);
+  });
+
+  it('banishes an Event that nothing replaces', () => {
+    const start = arrange({ sets: WITH_STORM, row: ROW, power: 3, event: 'arha-rising', centerDeck: ['nemesis'] });
+    const after = choose(act(start, 'defeat', 'mephit'), null);
+    expect(after.event).toBeNull();
+    expect(read(start, cardMoves(start, after, PLAY))).toContain('banish: arha-rising event > void');
   });
 
   it('sends a banished Mystic back to its pile', () => {

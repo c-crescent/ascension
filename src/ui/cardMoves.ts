@@ -23,6 +23,7 @@ export const STAGES = [
   'slide', // along the center row
   'recycle', // Void or opponent's discards back to the center deck
   'refill', // center deck to the row
+  'event', // a new Event is shown to everyone, and pushes the old one into the Void
 ] as const;
 export type Stage = (typeof STAGES)[number];
 
@@ -103,7 +104,7 @@ export function cardMoves(before: GameState, after: GameState, action: Action): 
       case 'row':
       case 'event':
         if (from !== 'centerDeck') add('recycle', 'centerDeck');
-        return add('refill', to);
+        return add(to === 'row' ? 'refill' : 'event', to);
       case 'centerDeck':
         if (from === 'row' && logged(card, 'nemesisDiscard')) add('consume', 'opponentDiscard');
         else if (from === 'row' && logged(card, 'defeat', 'opponent')) add('consume', 'void');
@@ -115,6 +116,7 @@ export function cardMoves(before: GameState, after: GameState, action: Action): 
       case 'opponentDiscard':
         return add('consume', to);
       case 'void':
+        if (from === 'event' && after.event !== null) return add('event', 'void');
         if (logged(card, 'defeat', 'opponent')) return add('consume', 'void');
         return add(logged(card, 'defeat') ? 'defeat' : 'banish', 'void');
       case 'always':

@@ -470,6 +470,31 @@ describe('Events', () => {
   });
 });
 
+describe('what an Event does is in the log, so it can be shown', () => {
+  /** The Event and the card it helped, for each time one did something. */
+  const effects = (state: GameState) =>
+    state.log.flatMap((entry) => (entry.type === 'eventEffect' ? [names(state, entry.to === undefined ? [entry.card] : [entry.card, entry.to])] : []));
+
+  it('names the card it helped', () => {
+    expect(effects(play('mystic', { event: 'ogo-rising' }))).toEqual([['ogo-rising', 'mystic']]);
+    expect(effects(play('shadow-star', { event: 'hedron-rising' }))).toEqual([['hedron-rising', 'shadow-star']]);
+    const discarded = choose(play('temple-librarian', { event: 'arha-rising', hand: ['militia'] }), 'militia');
+    expect(effects(discarded)).toEqual([]);
+    expect(effects(choose(discarded, 'militia'))).toEqual([['arha-rising', 'militia']]);
+  });
+
+  it('notes Honor from an Event, even one that is replaced at that moment', () => {
+    expect(effects(defeat('mephit', { event: 'void-rising', centerDeck: ['muramasa', 'ogo-rising'] }))).toEqual([['void-rising']]);
+    expect(effects(act(arrange({ power: 9, event: 'rise-of-the-cult' }), 'defeat', 'cultist'))).toEqual([['rise-of-the-cult']]);
+  });
+
+  it('says nothing when the Event changed nothing', () => {
+    expect(effects(play('wolf-shaman', { event: 'ogo-rising' }))).toEqual([]);
+    expect(effects(play('hedron-cannon', { event: 'hedron-rising' }))).toEqual([]);
+    expect(effects(defeat('mephit', { event: 'ogo-rising' }))).toEqual([]);
+  });
+});
+
 describe('Trophies', () => {
   it('are worth their Honor to the opponent, who does not keep them', () => {
     const next = endTurn(arrange({ row: [...OTHERS.slice(1), 'minotaur'], deck: Array(12).fill('mystic'), centerDeck: ['mephit', 'mephit'] }));
