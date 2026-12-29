@@ -184,9 +184,10 @@ Requirements:
 - Tests must not call the live site. Keep any link check as a separate, manual script.
 - Do not swap in Fandom wiki images: it returned 404 for requests from other sites.
 
-**Private use only:** run it locally and do not deploy it to a public URL. The images load
+**The scans are for private use only:** do not deploy them to a public URL. The GitHub Pages build leaves
+them out (see DEVELOPMENT.md). The images load
 from other origins, but no policy allowing it was found, and the art belongs to the
-publisher. If the owner later wants to go public, they should ask the site and Stone Blade
+publisher. If the owner later wants to show them publicly, they should ask the site and Stone Blade
 Entertainment first.
 
 ## Effects that need care

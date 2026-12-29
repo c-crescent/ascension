@@ -16,8 +16,8 @@ Open the address it prints. `npm install` is only needed the first time and afte
 
 The table needs a wide screen. On a phone, hold it sideways.
 
-Run it on your own computer only. The card pictures come from another site and the art belongs to
-the publisher, so please don't put the game on a public website.
+With card pictures, run it on your own computer only. They come from another site and the art belongs to
+the publisher. A public copy should use text cards only, as the GitHub Pages build does.
 
 ## Choose an opponent
 

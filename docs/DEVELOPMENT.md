@@ -76,3 +76,12 @@ and the start screen in `App.tsx`. Then add it to `tests/random-games.test.ts`.
 2. Add the changes to `CHANGELOG.md`.
 3. Run `npm test`, `npm run typecheck`, `npm run build` and `npm run test:browser`.
 4. Commit, then tag it: `git tag -a v<version> -m "Version <version>"`.
+
+## Putting the game on GitHub Pages
+
+`.github/workflows/pages.yml` tests, builds and publishes the game. It only runs when started by hand,
+never on a push. To set it up once: repository **Settings > Pages > Source: GitHub Actions**. Then run
+**Actions > Deploy to GitHub Pages > Run workflow**.
+
+That build sets `VITE_SCANS=off`, which leaves out the card scans and their switch, so visitors only see
+text cards. There is no permission to show the scans publicly. A normal build still has them.

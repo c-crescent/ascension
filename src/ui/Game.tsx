@@ -22,6 +22,7 @@ import type { Speed } from './motion.tsx';
 import { Count, currentSpeed, finishMotion, listenToFinish, motionOn, prepareMotion, Pulse, scaled, setSpeed, SPEEDS } from './motion.tsx';
 import type { IconName } from './Icon.tsx';
 import { Icon } from './Icon.tsx';
+import { HAS_SCANS } from './images.ts';
 import { Preview, PreviewContext, usePreviewState } from './preview.tsx';
 import { ImagesOn, Scan } from './Scan.tsx';
 import { Vortex } from './Vortex.tsx';
@@ -471,15 +472,17 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
           <header class="top">
             <Totals state={state} side="opponent" />
             <span class="buttons">
-              <label class="switch">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={images}
-                  onChange={(event) => setImages(event.currentTarget.checked)}
-                />
-                Card images
-              </label>
+              {HAS_SCANS && (
+                <label class="switch">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={images}
+                    onChange={(event) => setImages(event.currentTarget.checked)}
+                  />
+                  Card images
+                </label>
+              )}
               <label class="switch">
                 Animations
                 <select

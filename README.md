@@ -79,4 +79,4 @@ The `Confidence` column shows which applies:
 - [kyle-ip/ascension-zh-cn](https://github.com/kyle-ip/ascension-zh-cn) (called "digital game")
 - [Fiefens/Ascension-Emulator](https://github.com/Fiefens/Ascension-Emulator) (Fourth Edition only)
 
-This is an unofficial fan project. Ascension and its card text belong to their publisher. Card images are not included; the simulator links to them, so keep it for private use.
+This is an unofficial fan project. Ascension and its card text belong to their publisher. Card images are not included; the simulator links to them, so keep it for private use. The GitHub Pages build shows text cards only.
