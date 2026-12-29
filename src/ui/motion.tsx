@@ -2,9 +2,12 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Action } from '../engine/game.ts';
 import type { CardId, GameState } from '../engine/state.ts';
 import { definition } from '../engine/state.ts';
-import type { CardMove, Place, Stage } from './cardMoves.ts';
-import { cardMoves, STAGES } from './cardMoves.ts';
+import type { Place, Stage } from './cardMoves.ts';
+import { cardMoves } from './cardMoves.ts';
 import { EVENT_RATIO } from './images.ts';
+import { soundPlayer } from './sounds.ts';
+import { soundCues } from './soundCues.ts';
+import { COPY_TIME, COUNT_TIME, EFFECT_AFTER, EFFECT_GAP, EFFECT_TIME, eventEffects, GEM_BREAKS, GEM_TURNS, SHUFFLED_BACKS, schedule, TIMING } from './timing.ts';
 
 /*
  * Animations only show how the table got to where it already is. The game has moved on before
@@ -29,13 +32,18 @@ function loadSpeed(): Speed {
 }
 
 let speed = loadSpeed();
+soundPlayer.setMotion(speed !== 'Off');
 export const currentSpeed = () => speed;
 export const motionOn = () => speed !== 'Off';
 export const scaled = (time: number) => (speed === 'Fast' ? time / 2 : time);
 
 export function setSpeed(next: Speed): void {
   speed = next;
-  if (next === 'Off') finishMotion();
+  if (next === 'Off') {
+    finishMotion();
+    soundPlayer.silence();
+  }
+  soundPlayer.setMotion(next !== 'Off');
   try {
     localStorage.setItem(SPEED_KEY, next);
   } catch {
@@ -43,43 +51,10 @@ export function setSpeed(next: Speed): void {
   }
 }
 
-/**
- * time: for one card. gap: before the next card of the same stage.
- * lead: how long after its last card starts the next stage begins. New cards wait for longer:
- * until everything before them has finished.
- */
-const TIMING: Record<Stage, { time: number; gap: number; lead: number }> = {
-  play: { time: 220, gap: 40, lead: 120 },
-  gemLeave: { time: 820, gap: 90, lead: 260 },
-  acquire: { time: 320, gap: 60, lead: 120 },
-  defeat: { time: 420, gap: 60, lead: 220 },
-  banish: { time: 440, gap: 60, lead: 220 },
-  discard: { time: 260, gap: 25, lead: 130 },
-  reshuffle: { time: 220, gap: 45, lead: 170 },
-  draw: { time: 280, gap: 70, lead: 0 },
-  gemArrive: { time: 1150, gap: 170, lead: 500 },
-  consume: { time: 650, gap: 180, lead: 480 },
-  lose: { time: 320, gap: 60, lead: 200 },
-  slide: { time: 280, gap: 0, lead: 130 },
-  recycle: { time: 220, gap: 45, lead: 170 },
-  refill: { time: 320, gap: 90, lead: 0 },
-  event: { time: 1900, gap: 0, lead: 0 },
-};
-/** Everything but the hand carries on while cards are drawn. */
-const AFTER_DRAW = 200;
-/** A reshuffle shows this many card backs, however many cards there are. */
-const SHUFFLED_BACKS = 4;
-const COUNT_TIME = 600;
 /** The Cultist is defeated, and is back at once. */
 const SLAIN_TIME = 700;
-/** A Hero's effect goes to the card that copies it. What it does then starts. */
-const COPY_TIME = 800;
 /** When a new Event, shown large, has shrunk into its place. The rest is its light. */
 const EVENT_LANDS = 0.74;
-/** An Event's effect: its strip lights up, and light flies from it to what it helps. */
-const EFFECT_TIME = 1100;
-const EFFECT_AFTER = 160;
-const EFFECT_GAP = 350;
 const SPARKS = 5;
 /** A Soul Gem breaks into this many pieces when it leaves. */
 const SHARDS = 9;
@@ -96,9 +71,14 @@ let countDelay = 0;
 /** Ends each thing that is still moving. */
 const running = new Set<() => void>();
 export const isMoving = () => running.size > 0;
-export function finishMotion(): void {
+function endAll(): void {
   countDelay = 0;
   for (const end of [...running]) end();
+}
+/** The player skips what is still moving. What it would have sounded like goes with it. */
+export function finishMotion(): void {
+  if (isMoving()) soundPlayer.skip();
+  endAll();
 }
 
 function play(element: HTMLElement, frames: Keyframe[], options: KeyframeAnimationOptions, atEnd: () => void): void {
@@ -191,34 +171,6 @@ function largeEvent(state: GameState, event: CardId, strip: Element): HTMLElemen
   return card;
 }
 
-/** When each move starts, in milliseconds. The first one starts at `from`. */
-function schedule(moves: readonly CardMove[], from: number): { starts: number[]; opponentAt: number; total: number } {
-  const starts: number[] = [];
-  let opponentAt = 0;
-  let clock = from;
-  /** When everything so far has finished. */
-  let quiet = from;
-  for (const stage of STAGES) {
-    const { gap, lead } = TIMING[stage];
-    const isShuffle = stage === 'reshuffle' || stage === 'recycle';
-    // New cards stay out of sight until the table has settled.
-    if (stage === 'draw' || stage === 'gemArrive' || stage === 'refill' || stage === 'event') clock = Math.max(clock, quiet);
-    let count = 0;
-    moves.forEach((move, index) => {
-      if (move.stage !== stage) return;
-      starts[index] = clock + gap * (isShuffle ? count % SHUFFLED_BACKS : count);
-      quiet = Math.max(quiet, starts[index]! + TIMING[stage].time);
-      count++;
-    });
-    if (count === 0) continue;
-    if (stage === 'consume') opponentAt = clock + TIMING.consume.time * 0.8;
-    const last = isShuffle ? Math.min(count, SHUFFLED_BACKS) : count;
-    clock += stage === 'draw' ? AFTER_DRAW : gap * (last - 1) + lead;
-  }
-  const total = Math.max(opponentAt + COUNT_TIME, quiet);
-  return { starts, opponentAt, total };
-}
-
 /**
  * Call this before the table is redrawn: it remembers where everything was.
  * Call start once the table shows the new position. It is over after `time` milliseconds.
@@ -230,18 +182,13 @@ export function prepareMotion(
   after: GameState,
   action: Action,
 ): { start: () => void; time: number } {
-  finishMotion();
+  endAll();
   if (!motionOn()) return { start: () => {}, time: 0 };
   const moves = cardMoves(before, after, action);
   const news = after.log.slice(before.log.length);
   const copied = news.flatMap((entry) => (entry.type === 'copy' ? [entry.card] : []));
   const { starts, opponentAt, total } = schedule(moves, copied.length > 0 ? COPY_TIME : 0);
-  // A Fanatic's effect is the Event's too. Play all can set off several at once.
-  const effects = news.flatMap((entry): { event: CardId; from?: CardId; to?: CardId | undefined }[] => {
-    if (entry.type === 'eventEffect') return [{ event: entry.card, to: entry.to }];
-    const isFanatic = entry.type === 'trophy' && after.cards[entry.card] === 'fanatic';
-    return isFanatic && before.event !== null ? [{ event: before.event, from: entry.card }] : [];
-  });
+  const effects = eventEffects(before, after);
   countDelay = scaled(opponentAt);
 
   const find = (card: CardId) => root.querySelector<HTMLElement>(`[data-instance="${card}"]`);
@@ -257,7 +204,9 @@ export function prepareMotion(
     entry.type === 'defeat' && !moves.some(({ card }) => card === entry.card) ? [entry.card] : [],
   );
 
+  const cues = soundCues(before, after, action, { moves, starts, total }, scaled(1));
   const start = () => {
+    soundPlayer.play(cues);
     /** Light runs over the Event, a ring leaves it, and sparks fly to what it helps, which lights up. */
     const showEffect = (event: CardId, from: Box, to: Box | null | undefined, begin: number) => {
       const add = (name: string, box: Box, frames: Keyframe[], start: number, time: number, easing = 'ease-out') => {
@@ -395,21 +344,21 @@ export function prepareMotion(
       fly(cardBack(box), [
         { transform: at(first), opacity: 0 },
         { transform: at(first), opacity: 1, offset: 0.02 },
-        { transform: at(high, -90), opacity: 1, offset: 0.45 },
-        { transform: at(high, -90), opacity: 0, offset: 0.45 },
+        { transform: at(high, -90), opacity: 1, offset: GEM_TURNS },
+        { transform: at(high, -90), opacity: 0, offset: GEM_TURNS },
         { transform: at(high, -90), opacity: 0 },
       ], 'gemArrive', start);
       // Its own place is still empty then, so a copy above the table does the turn.
       fly(copyOf(element, box), [
         { transform: at(high, 90), opacity: 0 },
-        { transform: at(high, 90), opacity: 0, offset: 0.45 },
-        { transform: at(high, 90), opacity: 1, filter: 'brightness(2.2)', offset: 0.45 },
+        { transform: at(high, 90), opacity: 0, offset: GEM_TURNS },
+        { transform: at(high, 90), opacity: 1, filter: 'brightness(2.2)', offset: GEM_TURNS },
         { transform: at({ ...high, scale: 1.26 }), opacity: 1, filter: 'brightness(1.4)', offset: 0.6 },
         { transform: at(high), opacity: 1, filter: 'none', offset: 0.75 },
         { transform: at(HOME), opacity: 1, filter: 'none' },
       ], 'gemArrive', start);
       moveReal(element, [{ opacity: 0 }, { opacity: 0 }], 'gemArrive', start);
-      gemSparks({ ...box, top: box.top + high.y }, start + time * 0.45, 10);
+      gemSparks({ ...box, top: box.top + high.y }, start + time * GEM_TURNS, 10);
       gemRing(box, start + time * 0.93);
     };
     /** Used or not, a Soul Gem lights up and breaks into pieces that drift away. */
@@ -418,7 +367,7 @@ export function prepareMotion(
       if (!old) return;
       const { time } = TIMING.gemLeave;
       const { box } = old;
-      const breaks = 0.34;
+      const breaks = GEM_BREAKS;
       const up = 'translateY(-16px) scale(1.07)';
       fly(copyOf(old.element, box), [
         { transform: 'none', filter: 'none', opacity: 1 },
@@ -626,12 +575,14 @@ export function listenToFinish(): () => void {
     if (Math.hypot(event.clientX - target.x, event.clientY - target.y) <= CLICK_SLACK) target.button.click();
   };
   window.addEventListener('pointerdown', onPointerDown, true);
+  // Turning the sound on or off is not a move.
+  const onKeyDown = ({ key }: KeyboardEvent) => key.toLowerCase() !== 'm' && finishMotion();
   window.addEventListener('click', onClick, true);
-  window.addEventListener('keydown', finishMotion, true);
+  window.addEventListener('keydown', onKeyDown, true);
   return () => {
     window.removeEventListener('pointerdown', onPointerDown, true);
     window.removeEventListener('click', onClick, true);
-    window.removeEventListener('keydown', finishMotion, true);
+    window.removeEventListener('keydown', onKeyDown, true);
     finishMotion();
   };
 }

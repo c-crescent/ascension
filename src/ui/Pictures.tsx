@@ -5,22 +5,34 @@ import { CARDS } from '../data/cards.generated.ts';
 import { setNames } from '../data/sets.ts';
 import type { CardDef } from '../data/types.ts';
 import { pictureNames } from './images.ts';
-import type { PictureStatus, PictureStore, Problem } from './pictureStore.ts';
+import type { Problem } from './account.ts';
+import type { PictureStatus, PictureStore } from './pictureStore.ts';
 import { browserPictures } from './pictureStore.ts';
+import type { SoundStore } from './soundStore.ts';
+import { browserSounds } from './soundStore.ts';
 
-function open(): PictureStore | null {
+/** What the owner's login gives. */
+export interface Private {
+  pictures: PictureStore;
+  sounds: SoundStore;
+}
+
+const lookAgain = ({ pictures, sounds }: Private) => void Promise.all([pictures.update(), sounds.update()]);
+
+function open(): Private | null {
   try {
-    const store = browserPictures();
-    void store.start();
-    addEventListener('online', () => store.status.signedIn && void store.update());
+    const pictures = browserPictures();
+    const store = { pictures, sounds: browserSounds(pictures) };
+    void pictures.start();
+    addEventListener('online', () => pictures.status.signedIn && lookAgain(store));
     return store;
   } catch {
     return null; // The browser keeps nothing for this page, so there is no way to stay signed in.
   }
 }
 
-export const PicturesContext = createContext<PictureStore | null>(null);
-export const usePictureStore = (): PictureStore | null => useState(open)[0];
+export const PrivateContext = createContext<Private | null>(null);
+export const usePrivate = (): Private | null => useState(open)[0];
 
 const NONE: PictureStatus = { signedIn: false, total: 0, busy: false, problem: null };
 
@@ -34,9 +46,20 @@ export function usePictureStatus(store: PictureStore | null): PictureStatus {
   return status;
 }
 
+/** How many private sounds there are. Null while that is not known, or without a login. */
+export function useSoundCount(store: SoundStore | null): number | null {
+  const [total, setTotal] = useState(store?.total ?? null);
+  useEffect(() => {
+    if (store === null) return;
+    setTotal(store.total);
+    return store.subscribe(() => setTotal(store.total));
+  }, [store]);
+  return total;
+}
+
 /** The private picture of a card, if this player has it. */
 export function usePicture(card: CardDef): string | undefined {
-  const store = useContext(PicturesContext);
+  const store = useContext(PrivateContext)?.pictures ?? null;
   /** The best one there is. What is in the storage may only be known later, or change. */
   const best = () => {
     const names = pictureNames(card);
@@ -59,12 +82,14 @@ export function usePicture(card: CardDef): string | undefined {
 
 const PROBLEMS: Readonly<Record<Problem, string>> = {
   'wrong-login': 'Wrong email or password.',
-  'signed-out': 'You were signed out. Sign out here and in again to get new pictures.',
-  unreachable: 'The picture storage cannot be reached. It may be paused, or you may be offline.',
+  'signed-out': 'You were signed out. Sign out here and in again to get new files.',
+  unreachable: 'The private storage cannot be reached. It may be paused, or you may be offline.',
 };
 
 export function PicturesDialog({ dialog }: { dialog: Ref<HTMLDialogElement> }) {
-  const store = useContext(PicturesContext);
+  const all = useContext(PrivateContext);
+  const store = all?.pictures ?? null;
+  const sounds = useSoundCount(all?.sounds ?? null);
   const { signedIn, total, busy, problem } = usePictureStatus(store);
   const missing = signedIn && !busy && store && total > 0 ? CARDS.filter((card) => !pictureNames(card).some((name) => store.has(name))) : [];
   const signIn = async (form: HTMLFormElement) => {
@@ -76,10 +101,10 @@ export function PicturesDialog({ dialog }: { dialog: Ref<HTMLDialogElement> }) {
     <dialog
       ref={dialog}
       class="pictures"
-      aria-label="Card pictures"
+      aria-label="Pictures and sounds"
       onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
     >
-      <h2>Card pictures</h2>
+      <h2>Pictures and sounds</h2>
       {store === null ? (
         <p>This browser does not let the game remember a sign-in.</p>
       ) : signedIn ? (
@@ -89,6 +114,7 @@ export function PicturesDialog({ dialog }: { dialog: Ref<HTMLDialogElement> }) {
               ? `Signed in. ${total} pictures found. Each is downloaded the first time you see its card, and then kept on this device.`
               : busy ? 'Looking for pictures…' : 'Signed in, but no pictures were found.'}
           </p>
+          {sounds !== null && <p>{sounds > 0 ? `${sounds} sounds found. They are all downloaded, unless Sound or Animations is Off.` : 'No sounds were found.'}</p>}
           {missing.length > 0 && (
             <details>
               <summary>{missing.length} cards have no private picture</summary>
@@ -96,8 +122,8 @@ export function PicturesDialog({ dialog }: { dialog: Ref<HTMLDialogElement> }) {
             </details>
           )}
           <div class="buttons">
-            <button type="button" disabled={busy} onClick={() => void store.update()}>
-              Check for new pictures
+            <button type="button" disabled={busy} onClick={() => lookAgain(all!)}>
+              Check for new files
             </button>
             <button type="button" onClick={() => void store.signOut()}>
               Sign out
@@ -112,7 +138,7 @@ export function PicturesDialog({ dialog }: { dialog: Ref<HTMLDialogElement> }) {
             void signIn(event.currentTarget);
           }}
         >
-          <p class="hint">For the owner of the private pictures. The game needs no account.</p>
+          <p class="hint">For the owner of the private pictures and sounds. The game needs no account.</p>
           <label>
             Email
             <input type="email" name="email" autoComplete="username" required />

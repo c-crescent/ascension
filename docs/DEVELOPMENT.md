@@ -1,6 +1,6 @@
 # Developer guide
 
-TypeScript, Vite and Preact. The game has no backend; only the owner's private card pictures come from one. Read the
+TypeScript, Vite and Preact. The game has no backend; only the owner's private card pictures and sounds come from one. Read the
 [handoff](SIMULATOR_HANDOFF.md) for the rulings behind each card and the owner's decisions.
 
 ## Commands
@@ -32,8 +32,11 @@ The browser test needs Chromium: `npx playwright-core install chromium`. To use 
 | `src/data/` | Card types, rulebook quantities and the list of card sets (`sets.ts`). `cards.generated.ts` is built from the CSV |
 | `src/session.ts` | Undo and saving |
 | `src/ui/` | The screen. `images.ts` builds every image link |
-| `src/ui/pictureStore.ts`, `Pictures.tsx` | The owner's private card pictures, and the sign-in |
-| `src/ui/cardMoves.ts`, `motion.tsx` | Which cards moved where, and the animations |
+| `src/ui/account.ts` | The owner's login, and requests to the private storage |
+| `src/ui/pictureStore.ts`, `Pictures.tsx` | The owner's private card pictures, and the sign-in window |
+| `src/ui/soundStore.ts`, `sounds.ts`, `soundCues.ts` | The private sounds: loading, playing, and which to play when. See [Sounds](SOUNDS.md) |
+| `src/ui/Settings.tsx` | The Settings menu |
+| `src/ui/cardMoves.ts`, `timing.ts`, `motion.tsx` | Which cards moved where, when, and the animations |
 | `src/ui/opponentTurn.ts` | What to show, step by step, when the opponent plays or a Fate banishes cards |
 | `scripts/` | Card import, automatic player, browser test and image check |
 
@@ -60,7 +63,7 @@ The browser test needs Chromium: `npx playwright-core install chromium`. To use 
   Only call them on the copy made by `applyAction`.
 - The screen never decides rules. It asks the engine.
 - Automatic tests never contact the image site or the picture storage.
-- The storage's secret key never goes in the game or the repository. Neither do card pictures.
+- The storage's secret key never goes in the game or the repository. Neither do card pictures or sounds.
 - Changing the order of random draws, or what is legal, breaks old saves. If you do, raise
   `SAVE_VERSION` in `session.ts`. `tests/sets.test.ts` loads games saved in 0.2, 0.3 and 0.4 to catch this.
 
@@ -94,7 +97,7 @@ card. `gainGems` in `zones.ts` takes them from the pile.
 ## Private card pictures
 
 They are in the private `card-images` bucket of a Supabase project, and only its one user can read them.
-`pictureStore.ts` talks to it with plain requests. The project address and publishable key in that file are
+`account.ts` talks to it with plain requests. The project address and publishable key in that file are
 meant to be public: access is decided by the bucket's policy (`SELECT` on `storage.objects` for signed-in
 users, that bucket only), and sign-ups are off.
 

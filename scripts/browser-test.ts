@@ -45,6 +45,14 @@ const shoot = async (page: Page, name: string) => {
   if (shots) await page.screenshot({ path: `${shots}/${name}.png` });
 };
 
+/** The Settings menu, opened for one change. */
+const inSettings = async (page: Page, change: (menu: ReturnType<Page['getByRole']>) => Promise<unknown>) => {
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await change(page.getByRole('dialog', { name: 'Settings' }));
+  if (await page.locator('dialog.settings').isVisible()) await page.keyboard.press('Escape');
+};
+const setAnimations = (page: Page, speed: string) => inSettings(page, (menu) => menu.getByLabel('Animations', { exact: true }).selectOption(speed));
+
 /** The page must show what the engine says, and must not scroll sideways. */
 async function check(page: Page): Promise<void> {
   const state = current(await saved(page));
@@ -548,11 +556,11 @@ async function movement(browser: Browser, url: string) {
   await check(page);
 
   // The setting is remembered, and Off means nothing moves.
-  const speeds = page.getByLabel('Animations');
+  const speeds = page.getByLabel('Animations', { exact: true });
   assert.equal(await speeds.inputValue(), 'Normal');
   const lengths: number[] = [];
   for (const speed of ['Normal', 'Fast', 'Off']) {
-    await speeds.selectOption(speed);
+    await setAnimations(page, speed);
     await load();
     assert.equal(await speeds.inputValue(), speed);
     lengths.push(await page.evaluate((card) => {
@@ -567,7 +575,7 @@ async function movement(browser: Browser, url: string) {
   // The whirls stop with the setting too.
   const whirls = () => page.evaluate(() => document.getAnimations().length);
   assert.equal(await whirls(), 0);
-  await speeds.selectOption('Normal');
+  await setAnimations(page, 'Normal');
   assert.equal(await whirls(), 4, 'two whirls, with two layers each');
   assert.deepEqual(problems, []);
   await page.close();
@@ -663,7 +671,7 @@ async function nemesisTurn(browser: Browser, url: string) {
   await page.reload();
   await check(page);
   assert.equal(await count(), 1);
-  await page.getByLabel('Animations').selectOption('Off');
+  await setAnimations(page, 'Off');
   assert.equal(await page.locator('[data-replay]').count(), 0);
   assert.deepEqual(problems, []);
   await page.close();
@@ -944,7 +952,7 @@ async function cardImages(browser: Browser, url: string) {
   assert((await blocked.page.locator('.preview').textContent())!.includes(text));
 
   // The switch stops the images at once and is remembered.
-  await page.getByLabel('Card images').click();
+  await inSettings(page, (menu) => menu.getByLabel('Card images').click());
   assert.equal(await page.locator('.scan').count(), 0);
   await row.first().hover();
   await preview.waitFor();
@@ -1257,11 +1265,11 @@ async function eventsAndTrophies(browser: Browser, url: string) {
     await still(page);
     await check(page);
   }
-  await page.getByLabel('Animations').selectOption('Off');
+  await setAnimations(page, 'Off');
   await load(arrival.session);
   await press(arrival.card);
   assert.equal(await page.locator('.motion > *').count(), 0, 'Off means off for Events too');
-  await page.getByLabel('Animations').selectOption('Normal');
+  await setAnimations(page, 'Normal');
 
   // Every new kind of question can be read and answered.
   const kinds = [
@@ -1465,8 +1473,8 @@ async function privatePictures(browser: Browser, url: string) {
   await page.goto(url);
   await page.getByRole('button', { name: 'Start game' }).click();
   assert.equal(asked.length, 0, 'nothing is asked before signing in');
-  const dialog = page.getByRole('dialog', { name: 'Card pictures' });
-  const openDialog = () => page.getByRole('button', { name: 'Card pictures' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Pictures and sounds' });
+  const openDialog = () => inSettings(page, (menu) => menu.getByRole('button', { name: 'Open private' }).click());
   const signIn = async (password: string) => {
     await dialog.getByLabel('Email').fill('someone@example.com');
     await dialog.getByLabel('Password').fill(password);
@@ -1507,6 +1515,162 @@ async function privatePictures(browser: Browser, url: string) {
   await check(page);
   await page.close();
   return 'private pictures: signed in, kept, shown offline and removed on signing out';
+}
+
+/** A tone that lasts this long, as the bytes of a sound file. */
+function tone(seconds: number): Buffer {
+  const rate = 8000;
+  const samples = Math.round(seconds * rate);
+  const file = Buffer.alloc(44 + 2 * samples);
+  file.write('RIFF');
+  file.writeUInt32LE(36 + 2 * samples, 4);
+  file.write('WAVEfmt ', 8);
+  [16, 1 | (1 << 16), rate, 2 * rate, 2 | (16 << 16)].forEach((value, index) => file.writeUInt32LE(value, 16 + 4 * index));
+  file.write('data', 36);
+  file.writeUInt32LE(2 * samples, 40);
+  for (let sample = 0; sample < samples; sample++) file.writeInt16LE(Math.round(3000 * Math.sin(sample / 3)), 44 + 2 * sample);
+  return file;
+}
+
+/** The Settings menu, and sounds from the private storage. Each stand-in is known by its length. */
+async function soundsAndSettings(browser: Browser, url: string) {
+  const LENGTHS = { 'play-card': 0.2, 'end-turn': 1.4, discard: 0.3, draw: 0.4, 'opponent-takes': 0.5, 'row-card': 0.6, runes: 0.7, power: 0.8 };
+  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  page.setDefaultTimeout(5000);
+  const problems: string[] = [];
+  page.on('pageerror', (error) => problems.push(String(error)));
+  page.on('console', (message) => message.text().includes('AudioContext') && problems.push(message.text()));
+  const asked: string[] = [];
+  await page.route((address) => !address.href.startsWith(url) && address.protocol !== 'blob:', (route) => {
+    const { pathname, host } = new URL(route.request().url());
+    if (host !== 'wzmzhcrxffcbsctagooj.supabase.co') return route.abort();
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ headers });
+    asked.push(pathname);
+    if (pathname.endsWith('/token')) return route.fulfill({ headers, json: { access_token: 'access', refresh_token: 'refresh', expires_in: 3600 } });
+    if (pathname.includes('/list/')) {
+      const isSounds = route.request().postDataJSON().prefix === 'sounds';
+      return route.fulfill({ headers, json: isSounds ? Object.keys(LENGTHS).map((name) => ({ name: `${name}.mp3`, updated_at: '1' })) : [{ name: 'sounds', id: null }] });
+    }
+    const name = /sounds\/([a-z-]+)\.mp3$/.exec(pathname)?.[1];
+    if (name) return route.fulfill({ headers, contentType: 'audio/mpeg', body: tone(LENGTHS[name as keyof typeof LENGTHS]) });
+    return route.fulfill({ headers, json: {} });
+  });
+  await page.addInitScript("window.moving = () => document.getAnimations().filter((animation) => !animation.effect.target?.closest('.vortex'))");
+  await page.addInitScript(() => {
+    const heard: number[] = [];
+    Object.assign(window, { heard });
+    const { start } = AudioBufferSourceNode.prototype;
+    AudioBufferSourceNode.prototype.start = function (...when) {
+      heard.push(this.buffer!.duration);
+      start.apply(this, when);
+    };
+  });
+  const heard = async () => {
+    await page.waitForTimeout(150);
+    const lengths = await page.evaluate(() => (window as unknown as { heard: number[] }).heard.splice(0));
+    return lengths.map((length) => Object.entries(LENGTHS).find(([, one]) => Math.abs(one - length) < 0.02)?.[0] ?? `unknown: ${length}`);
+  };
+  const button = page.getByRole('button', { name: 'Settings' });
+  const menu = page.getByRole('dialog', { name: 'Settings' });
+  const sound = menu.getByLabel('Sound', { exact: true });
+
+  // The start screen has the menu too, without Sound for a visitor.
+  await page.goto(url);
+  await button.click();
+  await shoot(page, 'settings-start');
+  assert.equal(await sound.count(), 0, 'no Sound setting without sounds');
+  assert.equal(await menu.getByText('Keyboard shortcuts').count(), 0);
+  await page.keyboard.press('Escape');
+  await page.getByLabel('Seed').fill('5');
+  await page.getByRole('button', { name: 'Start game' }).click();
+  await still(page);
+  await page.locator('.hand .live').first().click();
+  await page.keyboard.press('m');
+  assert.deepEqual([await heard(), asked.length], [[], 0], 'a visitor hears nothing, and nothing is asked');
+  await still(page);
+
+  await button.click();
+  await menu.getByRole('button', { name: 'Open private' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Pictures and sounds' });
+  await dialog.getByLabel('Email').fill('someone@example.com');
+  await dialog.getByLabel('Password').fill('test-password');
+  await dialog.getByRole('button', { name: 'Sign in' }).click();
+  await dialog.getByText('8 sounds found').waitFor();
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Escape');
+  assert.equal(asked.filter((path) => path.endsWith('.mp3')).length, 8, 'each sound is downloaded once');
+
+  await page.locator('.hand .live').first().click();
+  assert((await heard()).includes('play-card'), 'a card is heard');
+  await still(page);
+
+  // Everything of a turn is planned at once. Undo stops it.
+  const endTurn = async () => {
+    await page.locator('.end-turn').click();
+    if (await page.locator('.end-turn.confirming').isVisible()) await page.locator('.end-turn').click();
+  };
+  await endTurn();
+  const turn = await heard();
+  for (const name of ['end-turn', 'discard', 'draw', 'opponent-takes', 'row-card']) assert(turn.includes(name), `${name} in ${turn}`);
+  await page.locator('[data-undo]').click({ force: true });
+  assert.deepEqual(await heard(), [], 'Undo is silent');
+
+  // The menu: M works in it, a click outside only closes it.
+  const before = (await saved(page)).actions.length;
+  await button.click();
+  await shoot(page, 'settings');
+  assert.equal(await sound.inputValue(), 'Normal');
+  await page.keyboard.press('m');
+  assert.equal(await sound.inputValue(), 'Off');
+  await page.keyboard.press('e');
+  await page.locator('.hand .card').first().click({ force: true });
+  assert.equal(await menu.isVisible(), false);
+  assert.equal((await saved(page)).actions.length, before, 'the click only closes the menu');
+  await page.locator('.hand .live').first().click();
+  assert.deepEqual(await heard(), [], 'Off is silent');
+  await still(page);
+  await page.keyboard.press('m');
+  await button.click();
+  assert.equal(await sound.inputValue(), 'Normal', 'M goes back to the volume from before');
+  await heard();
+  await sound.selectOption('Quiet');
+  assert.deepEqual(await heard(), ['play-card'], 'a new volume is heard at once');
+
+  // With Animations Off there is no sound, and the menu says so.
+  await menu.getByLabel('Animations', { exact: true }).selectOption('Off');
+  await shoot(page, 'settings-animations-off');
+  assert(await sound.isDisabled());
+  assert.equal(await sound.locator('option').textContent(), 'Off with animations');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-undo]').click();
+  await page.locator('.hand .live').first().click();
+  assert.deepEqual(await heard(), [], 'silent without animations');
+  await setAnimations(page, 'Fast');
+
+  // Kept on this device, with the volume. Nothing plays by itself.
+  const downloads = () => asked.filter((path) => path.endsWith('.mp3')).length;
+  await page.reload();
+  await page.locator('.hand').waitFor();
+  assert.deepEqual([await heard(), downloads()], [[], 8]);
+  await button.click();
+  assert.equal(await sound.inputValue(), 'Quiet');
+  await page.keyboard.press('Escape');
+  await endTurn();
+  assert((await heard()).includes('end-turn'), 'heard after a reload');
+  await still(page);
+
+  await inSettings(page, (one) => one.getByRole('button', { name: 'Open private' }).click());
+  await dialog.getByRole('button', { name: 'Sign out' }).click();
+  await dialog.getByLabel('Email').waitFor();
+  await page.keyboard.press('Escape');
+  await heard();
+  await endTurn();
+  assert.deepEqual(await heard(), [], 'signing out removes the sounds');
+  assert.equal(await page.evaluate(async () => (await caches.keys()).length), 0);
+  assert.deepEqual(problems, []);
+  await page.close();
+  return 'settings and sounds: menu, volume, M, Undo, Animations Off, reload and signing out';
 }
 
 /** Every text card must fit its card, from the smallest hand card to the preview. */
@@ -1615,6 +1779,7 @@ try {
     () => playByMouse(browser, url, 'eternal-alone', 52, 1280, 720, 'off', 'nemesis', setsOf([PACKAGES[2]!])),
     () => setChoice(browser, url),
     () => privatePictures(browser, url),
+    () => soundsAndSettings(browser, url),
   ].filter((test) => String(test).includes(only));
   assert(tests.length > 0, 'no test has that name');
   // A few at a time: with all of them at once, a small computer is too slow for the time limits.

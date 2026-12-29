@@ -19,13 +19,13 @@ import { CardText } from './CardText.tsx';
 import { Carousel } from './Carousel.tsx';
 import { opponentFrames, replayFrames } from './opponentTurn.ts';
 import type { Frame } from './opponentTurn.ts';
+import { Settings } from './Settings.tsx';
+import { soundPlayer } from './sounds.ts';
 import { Strip } from './Strip.tsx';
-import type { Speed } from './motion.tsx';
-import { Count, currentSpeed, finishMotion, listenToFinish, motionOn, prepareMotion, Pulse, scaled, setSpeed, SPEEDS } from './motion.tsx';
+import { Count, currentSpeed, finishMotion, listenToFinish, motionOn, prepareMotion, Pulse, scaled } from './motion.tsx';
 import type { IconName } from './Icon.tsx';
 import { Icon } from './Icon.tsx';
-import { HAS_SCANS } from './images.ts';
-import { PicturesContext, usePictureStatus } from './Pictures.tsx';
+import { PrivateContext, useSoundCount } from './Pictures.tsx';
 import { Preview, PreviewContext, usePreview, usePreviewState } from './preview.tsx';
 import { ImagesOn, Scan } from './Scan.tsx';
 import { Vortex } from './Vortex.tsx';
@@ -252,6 +252,7 @@ const SHORTCUTS = [
   ['R', 'Undo. Hold for a second to undo the whole turn'],
   ['S', 'Skip an optional choice'],
   ['L', 'Open or close the log'],
+  ['M', 'Sound off, or back on'],
   ['?', 'Show this list'],
 ] as const;
 
@@ -305,7 +306,7 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
   /** Space was used as a shortcut, so letting go of it must not press the focused button. */
   const spaceTaken = useRef(false);
   const { shown, controls } = usePreviewState();
-  const { signedIn } = usePictureStatus(useContext(PicturesContext));
+  const hasSounds = (useSoundCount(useContext(PrivateContext)?.sounds ?? null) ?? 0) > 0;
 
   // A card that leaves play takes the keyboard focus with it, so move the focus on.
   // This runs before the screen is painted, so a quick key press cannot miss it.
@@ -324,6 +325,7 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
   }, [state]);
 
   useEffect(listenToFinish, []);
+  useEffect(() => soundPlayer.expect([...state.row, ...Object.values(state.piles).flatMap((pile) => pile.slice(-1))].flatMap((card) => (card === null ? [] : [definition(state, card).id]))), [state]);
 
   /** Shows a new position, with the cards moving to it. Undo skips this, so it is instant. */
   const advance = (next: Session, action: Action) => {
@@ -337,6 +339,7 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
   const showFrames = (frames: readonly Frame[], end: GameState) => {
     const frame = frames[0];
     let time = 0;
+    if (frame?.reveal) soundPlayer.play([{ name: 'nemesis-trigger', at: 0 }]);
     if (frame?.action) {
       const motion = prepareMotion(root.current!, motionLayer.current!, state, frame.state, frame.action);
       startMotion.current = motion.start;
@@ -396,6 +399,7 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
   const canPlayAll = canEnd && state.hand.length > 0;
   const undoMove = () => {
     skipShow();
+    soundPlayer.silence();
     if (session.actions.length > 0) update(undo(session));
   };
   const stopHolding = () => {
@@ -413,6 +417,7 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
       wasHeld.current = true;
       setHolding(false);
       skipShow();
+      soundPlayer.silence();
       update(undoTurn(session));
     }, HOLD);
   };
@@ -433,8 +438,11 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
     }
     spaceTaken.current = false;
     stopHolding();
-    if (event.altKey || event.ctrlKey || event.metaKey || document.querySelector('dialog[open]')) return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
     const key = event.key.toLowerCase();
+    if (document.querySelector('dialog[open]:not(.settings)')) return;
+    if (key === 'm') return void (hasSounds && soundPlayer.toggle()); // Also in the menu, and without skipping anything.
+    if (document.querySelector('dialog[open]')) return;
     if (show) {
       // Any key skips to the end, and does nothing else, except Undo.
       if (key === 'shift') return;
@@ -577,43 +585,19 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
           <header class="top">
             <Totals state={state} side="opponent" />
             <span class="buttons">
-              {(HAS_SCANS || signedIn) && (
-                <label class="switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={images}
-                    onChange={(event) => setImages(event.currentTarget.checked)}
-                  />
-                  Card images
-                </label>
-              )}
-              <label class="switch">
-                Animations
-                <select
-                  value={speed}
-                  onChange={(event) => {
-                    setSpeed(event.currentTarget.value as Speed);
-                    showSpeed(currentSpeed());
-                  }}
-                >
-                  {SPEEDS.map((name) => (
-                    <option key={name}>{name}</option>
-                  ))}
-                </select>
-              </label>
-              <button type="button" onClick={onPictures}>
-                Card pictures
-              </button>
-              <button type="button" onClick={() => help.current?.showModal()}>
-                Shortcuts
-              </button>
               <button type="button" aria-expanded={showLog} onClick={() => setShowLog(!showLog)}>
                 Log
               </button>
               <button type="button" onClick={onNewGame}>
                 New game
               </button>
+              <Settings
+                images={images}
+                setImages={setImages}
+                onPictures={onPictures}
+                onShortcuts={() => help.current?.showModal()}
+                onSpeed={() => showSpeed(currentSpeed())}
+              />
             </span>
           </header>
 

@@ -141,7 +141,10 @@ arrow lights up when a card you can use is out of sight on that side.
 
 **See a card up close:** hover over it, move to it with Tab, or press and hold it on a phone.
 
-**Animations** in the top bar can be Normal, Fast or Off. You never have to wait for them: any click or
+**Settings** in the top bar holds everything below, and the keyboard shortcuts. The New game screen has it too.
+Esc or a click outside closes it.
+
+**Animations** can be Normal, Fast or Off. You never have to wait for them: any click or
 key finishes them at once and still counts.
 
 **A new Event** is shown large for a moment before it takes its place. When the current Event does something
@@ -151,18 +154,23 @@ for you, its strip lights up and sparks fly to what it helped.
 will take from the row or from you have a red outline. Any click or key skips to the end. **Replay**, beside the
 summary, shows the opponent's last turn again. With Animations off, you only get the summary.
 
-**Card images** in the top bar turns the pictures off and uses text cards. Text also appears by
+**Sound** can be Off, Quiet, Normal or Loud. It is only there for the owner of the private sounds, after signing in.
+Press M to turn it off and back on. With Animations Off the game is silent. Browsers allow sound only after your first
+click or key press, and an iPhone's silent switch mutes it.
+
+**Card images** turns the pictures off and uses text cards. Text also appears by
 itself if a picture is missing.
 
-## Private card pictures
+## Private pictures and sounds
 
-**Card pictures**, in the top bar and on the New game screen, is for the owner of this project's private
-picture storage. The game needs no account, and visitors who are not signed in see what they always did.
+**Private pictures and sounds**, in Settings, is for the owner of this project's private
+storage. The game needs no account, and visitors who are not signed in see what they always did.
 
 After you sign in with your email and password, your browser stays signed in. Each picture is downloaded the
 first time you see its card and then kept on that device, so it also shows without a connection. A
 card without a private picture shows its linked scan, if this copy of the game has them, or its text.
-**Sign out** removes the pictures from the device.
+The sounds are all downloaded after signing in, unless Sound or Animations is Off.
+**Sign out** removes the pictures and sounds from the device.
 
 ## Keyboard shortcuts
 
@@ -174,6 +182,7 @@ card without a private picture shows its linked scan, if this copy of the game h
 | R | Undo. Hold for a second to undo the whole turn |
 | S | Skip an optional choice |
 | L | Open or close the log |
+| M | Sound off, or back on |
 | ? | Show this list in the game |
 
 Tab, Enter and Esc work too, so you can play without a mouse. While you move around with Tab, Space
@@ -196,7 +205,7 @@ Honor than your opponent, so a tie is a loss.
 
 - **Text instead of a picture:** the image site did not answer. The game still works, and reloading
   the page tries again.
-- **"The picture storage cannot be reached":** you may be offline, or the storage was paused after a week
+- **"The private storage cannot be reached":** you may be offline, or the storage was paused after a week
   without use. Its owner can wake it in the Supabase dashboard. Pictures already on the device still show.
 - **"Your saved game could not be loaded":** an update changed the rules or cards. Start a new game.
 - **"This browser is not saving your game":** storage is blocked or full. This can happen in private

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0 (2026-12-29)
+
+Sound effects, and a Settings menu.
+
+- Settings in the top bar and on the New game screen: Animations, Card images, the sign-in and Keyboard shortcuts are now
+  in one menu. Log and New game stay in the bar
+- Sound effects for 24 moments, timed to the animations. Winning, losing and an extra turn are silent, as in the Steam game. Like the private card pictures, they come from the owner's own
+  storage and are only heard after signing in. Visitors hear nothing, and see no Sound setting
+- Sound can be Off, Quiet, Normal or Loud. M turns it off and back on. It is silent while Animations is Off
+- Skipping an animation also skips its sounds, Undo is silent, and Replay plays them again
+
 ## 0.5.0 (2026-12-29)
 
 Immortal Heroes, and card sets in three packages.
