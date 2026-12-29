@@ -1,4 +1,5 @@
 import type { CardDef } from '../data/types.ts';
+import type { CardId } from '../engine/state.ts';
 import { Amount, CardText, costUnit, printedCost } from './CardText.tsx';
 import { usePreview } from './preview.tsx';
 import { Scan } from './Scan.tsx';
@@ -18,13 +19,15 @@ interface CardProps {
   /** Shows only the top of the card: its name and art. */
   cropped?: boolean;
   tabIndex?: number;
+  /** Which physical card this is, so animations can find it on the table. */
+  instance?: CardId;
 }
 
 /**
  * Everything written on the text card sits under the scan. It shows only if there is no scan,
  * and screen readers can always read it.
  */
-export function Card({ card, onClick, verb, price, badge, marked, cropped, tabIndex }: CardProps) {
+export function Card({ card, onClick, verb, price, badge, marked, cropped, tabIndex, instance }: CardProps) {
   const preview = usePreview(card);
   const printed = printedCost(card);
   const amount = price ?? printed;
@@ -39,6 +42,7 @@ export function Card({ card, onClick, verb, price, badge, marked, cropped, tabIn
       aria-disabled={onClick === null}
       aria-description={onClick ? verb : undefined}
       data-card={card.id}
+      data-instance={instance}
       tabIndex={tabIndex}
       onClick={() => onClick?.()}
       {...preview}

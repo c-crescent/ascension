@@ -50,6 +50,19 @@ async function check(page: Page): Promise<void> {
     cards.map((card) => card.clientHeight / card.clientWidth),
   );
   for (const shape of shapes) assert(Math.abs(shape - 830 / 590) < 0.02, `a card is misshapen: ${shape}`);
+  // Animations need to find every physical card and pile on the table, each exactly once.
+  const onTable = [
+    ...Object.values(state.piles).flatMap((pile) => pile.slice(-1)),
+    ...state.row.filter((card) => card !== null),
+    ...state.constructs,
+    ...state.played,
+    ...(state.result ? [] : state.hand),
+  ];
+  const marks = (attribute: string) =>
+    page.locator(`[data-${attribute}]`).evaluateAll((all, name) => all.map((element) => element.getAttribute(`data-${name}`)!), attribute);
+  assert.deepEqual((await marks('instance')).map(Number), onTable);
+  const places = ['centerDeck', 'opponentCards', ...(state.mode === 'samael' ? [] : ['opponentDiscard']), 'void', 'deck', 'discard'];
+  assert.deepEqual(await marks('place'), places);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   assert(overflow <= 0, `the page is ${overflow}px too wide`);
   await fits(page);
@@ -200,9 +213,9 @@ async function carousels(browser: Browser, url: string) {
     const tops = await page.locator('.decks .pile').evaluateAll((all) => all.map((pile) => pile.clientHeight));
     assert(Math.max(...tops) < 70, `pile labels stay on one line: ${tops}`);
     const state = current(session);
-    const piles = [['taken', state.opponentCards], ['void-pile', state.void]] as const;
+    const piles = [['opponentCards', state.opponentCards], ['void', state.void]] as const;
     for (const [name, cards] of piles) {
-      const button = page.locator(`[data-pile=${name}]`);
+      const button = page.locator(`[data-place=${name}]`);
       await button.click();
       const dialog = page.getByRole('dialog');
       const shown = await dialog.locator('.card').evaluateAll((all) => all.map((card) => card.getAttribute('data-card')));
@@ -247,7 +260,7 @@ async function carouselScrolling(browser: Browser, url: string) {
     const { page, problems } = await open(browser, url, 1, width, height, 'blocked', 'samael', true);
     await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(session));
     await page.reload();
-    await page.locator('[data-pile=taken]').click();
+    await page.locator('[data-place=opponentCards]').click();
     const track = page.locator('.track');
     const left = () => track.evaluate((element) => Math.round(element.scrollLeft));
     /** Waits long enough for the row to spring back, if it were going to. */

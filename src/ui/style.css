@@ -119,9 +119,9 @@ dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--
 .decks { display: flex; gap: 8px; justify-content: flex-end; }
 .decks .pile { min-width: 76px; padding: 6px 8px; text-align: center; font-size: 12.5px; white-space: nowrap; }
 .decks .pile b { display: block; font-size: 24px; line-height: 1.15; }
-.taken { border-color: var(--power); }
+.pile.opponentCards { border-color: var(--power); }
 .center-deck { cursor: default; }
-.void-pile { border-color: #a77be8; }
+.pile.void { border-color: #a77be8; }
 
 .enlightened { --tint: #5b9bf0; }
 .lifebound { --tint: #5cc06a; }

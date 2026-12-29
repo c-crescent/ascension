@@ -79,7 +79,8 @@ Put those behind one opponent interface and share everything else.
 From the rulebook (p14). In Nemesis mode, "Samael" below means the Nemesis, and the
 "takes the two rightmost" step is replaced by the Nemesis turn:
 - Honor Pool of 50 by default; the player can choose 100, 150 or 200 instead (added by the project
-  owner). The center row slides right to fill gaps and refills on the left.
+  owner). The center row slides right to fill gaps and refills on the left whenever a card
+  leaves it, on the player's turn too (rulebook page 14; the multiplayer rules on page 8 differ).
 - After each player turn, Samael takes the two rightmost center row cards.
 - Heroes and Constructs he takes are set aside and count for his score. Monsters go to the
   Void and give him only their Honor; every other part of the reward is ignored.

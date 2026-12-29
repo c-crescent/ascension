@@ -22,6 +22,7 @@ export function prepareConsume(cards: readonly Element[]): (layer: HTMLElement) 
     const copy = card.cloneNode(true) as HTMLElement;
     copy.className = `${copy.className.replace(/\b(live|marked)\b/g, '')} consumed`;
     copy.removeAttribute('data-card');
+    copy.removeAttribute('data-instance');
     copy.querySelectorAll('.badge').forEach((badge) => badge.remove());
     copy.style.cssText = `left:${left}px;top:${top}px;width:${width}px;height:${height}px`;
     return copy;

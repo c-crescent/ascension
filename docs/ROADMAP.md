@@ -84,14 +84,37 @@ without scrolling, and the browser games pass with images working, blocked and o
 
 ### 3. Card movement
 
-- Cards slide from where they were to where they go: drawing, playing, acquiring, defeating,
-  banishing and discarding.
-- The center row slides right, and new cards appear on the left.
-- Honor, Runes and Power briefly highlight when they change.
-- A setting: **Normal**, **Fast** or **Off**. It starts as Off if the device asks for less motion.
+**Groundwork: done.** `cardMoves` in `src/ui/cardMoves.ts` lists every card's journey between two
+positions, in the order to show it. Each physical card and pile on the table can be found by its own
+mark (`data-instance`, `data-place`). The experiment this step needed is settled: the engine does
+not have to report the positions in between.
 
-**Done when** every kind of move is animated and none of them makes you wait: clicking or pressing a
-key finishes the animation at once.
+What each move looks like, with times for one card and the wait before the next one starts:
+
+| Move | Look | Time | Next |
+|---|---|---|---|
+| Draw | Flies from your deck to its place in the hand, turning face up | 260 ms | 70 ms |
+| Reshuffle | A few card backs hop from the discard pile to the deck | 300 ms in all | |
+| Play | Slides from the hand up to the played cards or Constructs | 220 ms | 40 ms |
+| Acquire | Flies to your discard pile, or on top of your deck | 320 ms | 60 ms |
+| Defeat | Flashes red, then flies to the Void | 380 ms | |
+| Banish | Turns purple and shrinks into the Void | 420 ms | |
+| Discard | The hand and played cards sweep to the discard pile | 260 ms | 25 ms |
+| Consume | As now | 650 ms | 180 ms |
+| Lose | Constructs and hand cards drop to your discard pile | 320 ms | 60 ms |
+| Slide | Row cards glide right to close the gaps | 260 ms | together |
+| Refill | New cards fly from the center deck, turning face up | 300 ms | 90 ms |
+
+- Slides start while the leaving card is still fading, and refills while the row still slides. A
+  usual turn's end against Samael should take about 2 seconds.
+- Draws and the opponent's turn overlap, since they happen in different parts of the table.
+- Any click or key finishes everything at once. Undo is instant.
+- Runes, Power and your own Honor briefly light up when they change.
+- A setting: **Normal**, **Fast** (half the time) or **Off**. It starts as Off if the device asks for
+  less motion.
+
+**Done when** every move in the table is animated, and one full game per opponent with animations on
+ends in exactly the same position as with them off.
 
 ### 4. Opponent's turn, step by step
 
@@ -116,19 +139,12 @@ key finishes the animation at once.
 
 ## How to build it
 
-**Start with a small experiment before step 3.** The engine returns only the final position
-after a move. That is enough to slide one card, but not to show an opponent's turn, where the row
-changes several times. The likely answer is for the engine to also hand out the positions in
-between, on request. The experiment must show that this works for a full Nemesis turn.
-
 Rules to keep:
 - The engine stays pure and knows nothing about animation. Results must be the same with it on or off.
 - The real position updates at once. Animation only shows how it got there, so saving, undo and
   reloading never wait for it.
-- Give each physical card on screen its own ID. Today the page only marks the *kind* of card, so
-  two Apprentices look the same to the code.
-- Use the browser's built-in animation features first. Add a library only if the experiment shows
-  they are not enough.
+- Use the browser's built-in animation features first. Add a library only if they
+  turn out not to be enough.
 - Animate position and transparency only, to keep phones smooth.
 - Keyboard focus must land in the right place even while something is moving.
 
@@ -139,6 +155,15 @@ Rules to keep:
 - Clicking quickly during animations never loses or repeats a move.
 - Reduced motion, Skip, Replay, undo during an animation, and reloading during an animation.
 - Screenshots at laptop, large and sideways phone sizes are checked by eye after each step.
+
+## To consider later
+
+- **Replace in place, as a house rule.** In the multiplayer rules (rulebook page 8) a card taken from
+  the center row is replaced in the same spot. The solo rules (page 14) say the row slides "whenever
+  a card leaves", so the game does that for now, as the project owner decided. The house rule would
+  refill the same spot after the player's own moves and slide only on the opponent's turn. It
+  changes strategy, because cards on the left stay safe for longer, so it should be a choice for a new
+  game. Saves need to record it.
 
 ## Not in 0.2
 

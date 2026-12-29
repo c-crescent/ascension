@@ -12,6 +12,8 @@ import { capital, MODE_LABELS, opponentName } from '../names.ts';
 import type { Session } from '../session.ts';
 import { current, perform, playAll, undo } from '../session.ts';
 import { Card } from './Card.tsx';
+import type { Place } from './cardMoves.ts';
+import { cardMoves } from './cardMoves.ts';
 import { Carousel } from './Carousel.tsx';
 import { Count, prepareConsume } from './motion.tsx';
 import type { IconName } from './Icon.tsx';
@@ -44,11 +46,11 @@ function Log({ state }: { state: GameState }) {
 }
 
 /** A pile on the table. Opens a list of its cards by name, never in deck order. */
-function Pile({ title, state, cards, name }: {
+function Pile({ title, state, cards, place }: {
   title: string;
   state: GameState;
   cards: readonly CardId[];
-  name: string;
+  place: Place;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const counts = new Map<string, number>();
@@ -58,7 +60,7 @@ function Pile({ title, state, cards, name }: {
   }
   return (
     <>
-      <button type="button" class={`pile ${name}`} data-pile={name} onClick={() => dialog.current?.showModal()}>
+      <button type="button" class={`pile ${place}`} data-place={place} onClick={() => dialog.current?.showModal()}>
         <b>{cards.length}</b> {title}
       </button>
       <dialog
@@ -87,18 +89,18 @@ function Pile({ title, state, cards, name }: {
 }
 
 /** A pile beside the center deck. Opens its cards as a carousel. */
-function OpenPile({ title, state, cards, name, counts = false }: {
+function OpenPile({ title, state, cards, place, counts = false }: {
   title: string;
   state: GameState;
   cards: readonly CardId[];
-  name: string;
+  place: Place;
   /** Counts up when it grows. */
   counts?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" class={`pile ${name}`} data-pile={name} onClick={() => setOpen(true)}>
+      <button type="button" class={`pile ${place}`} data-place={place} onClick={() => setOpen(true)}>
         <b>{counts ? <Count value={cards.length} state={state} /> : cards.length}</b> {title}
       </button>
       {open && <Carousel title={title} state={state} cards={cards} onClose={() => setOpen(false)} />}
@@ -227,12 +229,10 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
     else {
       const next = perform(session, { type: 'endTurn' });
       if (state.mode === 'samael') {
-        const taken = current(next)
-          .log.slice(state.log.length)
-          .filter((entry) => (entry.type === 'acquire' || entry.type === 'defeat') && entry.side === 'opponent')
-          .map((entry) => state.row.indexOf((entry as { card: CardId }).card));
-        const slots = root.current!.querySelector('.row')!.children;
-        consume.current = prepareConsume(taken.flatMap((index) => slots[index] ?? []));
+        const taken = cardMoves(state, current(next), { type: 'endTurn' }).filter(({ stage }) => stage === 'consume');
+        consume.current = prepareConsume(
+          taken.flatMap(({ card }) => root.current!.querySelector(`[data-instance="${card}"]`) ?? []),
+        );
       }
       update(next);
     }
@@ -348,6 +348,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                   ) : (
                     <Card
                       key={id}
+                      instance={card}
                       cropped
                       card={definition(state, card)}
                       {...forSale(card)}
@@ -372,11 +373,11 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                 <Resource icon="power" label="Power" amount={state.power} />
               </section>
               <section class="decks" aria-label="Center deck, opponent's cards and Void">
-                <span class="pile center-deck">
+                <span class="pile center-deck" data-place="centerDeck">
                   <b>{state.centerDeck.length}</b> Center deck
                 </span>
                 <OpenPile
-                  name="taken"
+                  place="opponentCards"
                   title={state.mode === 'samael' ? "Samael's pool" : "Nemesis's pool"}
                   state={state}
                   cards={state.opponentCards}
@@ -384,14 +385,14 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                 />
                 {state.mode !== 'samael' && (
                   <OpenPile
-                    name="nemesis-discard"
+                    place="opponentDiscard"
                     title="Its discards"
                     state={state}
                     cards={state.opponentDiscard}
                     counts
                   />
                 )}
-                <OpenPile name="void-pile" title="The Void" state={state} cards={state.void} />
+                <OpenPile place="void" title="The Void" state={state} cards={state.void} />
               </section>
             </div>
 
@@ -402,7 +403,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                     Empty
                   </span>
                 ) : (
-                  <Card key={card} card={definition(state, card)} marked={index >= 4 && showNext} {...forSale(card)} />
+                  <Card key={card} instance={card} card={definition(state, card)} marked={index >= 4 && showNext} {...forSale(card)} />
                 ),
               )}
             </section>
@@ -412,13 +413,13 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                 <section class="constructs" aria-label="Your Constructs">
                   {state.constructs.length === 0 && <p class="hint">No Constructs in play</p>}
                   {state.constructs.map((card) => (
-                    <Card key={card} cropped card={definition(state, card)} {...inPlay(card)} />
+                    <Card key={card} instance={card} cropped card={definition(state, card)} {...inPlay(card)} />
                   ))}
                 </section>
                 <section class="played" aria-label="Played this turn">
                   {state.played.length === 0 && <p class="hint">Heroes you play appear here</p>}
                   {state.played.map((card) => (
-                    <Card key={card} cropped card={definition(state, card)} {...behaviour(card, null, '')} />
+                    <Card key={card} instance={card} cropped card={definition(state, card)} {...behaviour(card, null, '')} />
                   ))}
                 </section>
               </div>
@@ -430,8 +431,8 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
               <div class="mine">
                 <section class="side" aria-label="Your piles">
                   <Totals state={state} side="player" />
-                  <Pile name="deck" title="Your deck" state={state} cards={state.deck} />
-                  <Pile name="discard" title="Discard pile" state={state} cards={state.discard} />
+                  <Pile place="deck" title="Your deck" state={state} cards={state.deck} />
+                  <Pile place="discard" title="Discard pile" state={state} cards={state.discard} />
                 </section>
                 {result ? (
                   <section class="panel end">
@@ -453,7 +454,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                   <section class="hand" aria-label="Your hand">
                     {state.hand.length === 0 && <p class="hint">Your hand is empty</p>}
                     {state.hand.map((card) => (
-                      <Card key={card} card={definition(state, card)} {...behaviour(card, { type: 'playCard', card }, 'Play')} />
+                      <Card key={card} instance={card} card={definition(state, card)} {...behaviour(card, { type: 'playCard', card }, 'Play')} />
                     ))}
                   </section>
                 )}

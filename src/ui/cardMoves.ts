@@ -1,0 +1,117 @@
+import type { Action } from '../engine/game.ts';
+import type { CardId, GameState } from '../engine/state.ts';
+
+/** Where a card can be. "always" is a pile beside the center row; "box" is out of the game. */
+export type Place =
+  | 'deck' | 'hand' | 'played' | 'constructs' | 'discard'
+  | 'centerDeck' | 'row' | 'void' | 'always' | 'box'
+  | 'opponentCards' | 'opponentDiscard';
+
+/** What happens to a card, in the order it should be shown. */
+export const STAGES = [
+  'play', // hand to the table
+  'acquire', // to the discard pile, deck or hand
+  'defeat', // to the Void
+  'banish', // to the Void, or back to its pile or the box
+  'discard', // to the discard pile
+  'reshuffle', // discard pile to deck
+  'draw', // deck to hand
+  'consume', // the opponent takes or throws away a center row card
+  'lose', // the Nemesis makes the player discard
+  'slide', // along the center row
+  'recycle', // Void or opponent's discards back to the center deck
+  'refill', // center deck to the row
+] as const;
+export type Stage = (typeof STAGES)[number];
+
+export interface CardMove {
+  card: CardId;
+  stage: Stage;
+  from: Place;
+  to: Place;
+  /** Center row slots, for moves that start or end there. */
+  fromSlot?: number;
+  toSlot?: number;
+}
+
+const ZONES = [
+  'deck', 'hand', 'played', 'constructs', 'discard', 'centerDeck', 'void', 'box', 'opponentCards', 'opponentDiscard',
+] as const;
+
+/** The place of every card. */
+export function placesOf(state: GameState): Place[] {
+  const places: Place[] = [];
+  for (const zone of ZONES) for (const card of state[zone]) places[card] = zone;
+  for (const pile of Object.values(state.piles)) for (const card of pile) places[card] = 'always';
+  for (const card of state.row) if (card !== null) places[card] = 'row';
+  return places;
+}
+
+/**
+ * Works out how cards got from one position to a later one, for animation. The engine knows
+ * nothing about this. Each card's moves join up: one starts where the last one ended. A card that
+ * only passed through a place, such as a center card taken the moment it appeared, goes direct.
+ */
+export function cardMoves(before: GameState, after: GameState, action: Action): CardMove[] {
+  const [start, end] = [placesOf(before), placesOf(after)];
+  const log = after.log.slice(before.log.length);
+  const logged = (card: CardId, type: string, side?: string) =>
+    log.some((entry) => entry.type === type && 'card' in entry && entry.card === card && (!side || ('side' in entry && entry.side === side)));
+
+  const moves: CardMove[] = [];
+  end.forEach((to, card) => {
+    let from = start[card]!;
+    const add = (stage: Stage, next: Place) => {
+      const move: CardMove = { card, stage, from, to: next };
+      if (from === 'row') move.fromSlot = before.row.indexOf(card);
+      if (next === 'row') move.toSlot = after.row.indexOf(card);
+      moves.push(move);
+      from = next;
+    };
+
+    // Ending a turn discards everything first, even cards that are drawn again at once.
+    if (action.type === 'endTurn' && (from === 'hand' || from === 'played')) add('discard', 'discard');
+    if (from === to) {
+      if (to === 'row' && before.row.indexOf(card) !== after.row.indexOf(card)) add('slide', 'row');
+      return;
+    }
+
+    switch (to) {
+      case 'played':
+      case 'constructs':
+        if (from === 'discard') add('reshuffle', 'deck'); // Play all drew it on the way.
+        if (from === 'deck') add('draw', 'hand');
+        return add('play', to);
+      case 'hand':
+        if (logged(card, 'toHand') || from === 'row' || from === 'always') return add('acquire', 'hand');
+        if (from === 'discard') add('reshuffle', 'deck');
+        return add('draw', 'hand');
+      case 'deck':
+        return add(from === 'row' || from === 'always' ? 'acquire' : 'reshuffle', 'deck');
+      case 'discard':
+        if (from === 'row' || from === 'always') return add('acquire', 'discard');
+        return add(logged(card, 'lose') ? 'lose' : 'discard', 'discard');
+      case 'row':
+        if (from !== 'centerDeck') add('recycle', 'centerDeck');
+        return add('refill', 'row');
+      case 'centerDeck':
+        if (from === 'row') add(logged(card, 'nemesisDiscard') || logged(card, 'defeat', 'opponent') ? 'consume' : logged(card, 'defeat') ? 'defeat' : 'banish', 'void');
+        else if (from !== 'void' && from !== 'opponentDiscard') add('banish', 'void');
+        return add('recycle', 'centerDeck');
+      case 'opponentCards':
+      case 'opponentDiscard':
+        return add('consume', to);
+      case 'void':
+        if (logged(card, 'defeat', 'opponent')) return add('consume', 'void');
+        return add(logged(card, 'defeat') ? 'defeat' : 'banish', 'void');
+      case 'always':
+      case 'box':
+        return add('banish', to);
+    }
+  });
+  const order = (move: CardMove) => STAGES.indexOf(move.stage);
+  // Within a stage: row slots from the right, as they empty; otherwise the order on screen.
+  const slot = (move: CardMove) => -(move.fromSlot ?? move.toSlot ?? 0);
+  const spot = ({ card, to }: CardMove) => (to === 'hand' || to === 'played' ? after[to].indexOf(card) : 0);
+  return moves.sort((a, b) => order(a) - order(b) || slot(a) - slot(b) || spot(a) - spot(b));
+}
