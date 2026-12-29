@@ -1,10 +1,12 @@
 # Handoff: browser-based Ascension simulator
 
-Status: steps 1 to 3 of the build order are done, in `simulator/`. A full Samael game runs in
-code with all 53 cards working. There is no real interface yet; that is step 4, next.
+Status: steps 1 to 4 of the build order are done, in `simulator/`. A full Samael game can be
+played in the browser with text cards. Card scans are step 5, next.
 
 Run from `simulator/`: `npm install`, then `npm run dev`, `npm test`, `npm run typecheck` or
 `npm run build`. `npm run play-game -- 7` plays seed 7 with a simple automatic player and prints the log.
+`npm run test:browser` plays whole games in a real browser; it needs Chromium, installed with
+`npx playwright-core install chromium`.
 Each one re-imports the cards from the CSV first.
 
 Decided by the project owner: solo play only, two separate opponent modes (Samael and Nemesis), private use (not public), built in this repo.
@@ -206,13 +208,19 @@ How the engine handles effects:
 - Bonuses that react to something are automatic. "Once per turn" gains are used by the player
   with `useConstruct`; a card can have more than one.
 
+How the interface works (`simulator/src/ui/`, Preact):
+- `simulator/src/session.ts` keeps every position, so undo is unlimited, back to the start of
+  the game (decided by the project owner). Saves in the browser hold only the seed and moves,
+  and loading replays them. A rules change can make an old save unloadable; the page says so.
+- The interface asks the engine what is legal and never decides rules itself.
+
 ## Build order
 
 1. **Done.** Project setup, CSV import, card definitions, data tests.
 2. **Done.** Engine: zones, setup, turn flow, resources, acquire, defeat, row slide and refill,
    reshuffles, Samael's turn, game end and scoring. Vanilla cards only.
 3. **Done.** Pending decisions, then all remaining card effects.
-4. UI: center row, always-available piles, hand, played cards, Constructs, resources,
+4. **Done.** UI: center row, always-available piles, hand, played cards, Constructs, resources,
    Honor for both sides, the opponent's next two cards, log, and decision prompts. Use text cards.
 5. Hotlinked images with the text fallback.
 6. Nemesis mode: opponent turn, hard mode switch, mode choice on the start screen, and a

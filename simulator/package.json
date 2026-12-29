@@ -14,6 +14,8 @@
     "build": "vite build",
     "pretest": "npm run import-cards",
     "test": "vitest run",
+    "pretest:browser": "npm run import-cards",
+    "test:browser": "tsx scripts/browser-test.ts",
     "pretypecheck": "npm run import-cards",
     "typecheck": "tsc --noEmit",
     "preplay-game": "npm run import-cards",
@@ -22,9 +24,13 @@
   "devDependencies": {
     "@types/node": "^22.20.8",
     "csv-parse": "^7.0.3",
+    "playwright-core": "^1.66.1",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "preact": "^11.3.0"
   }
 }

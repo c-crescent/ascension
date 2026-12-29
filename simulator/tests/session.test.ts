@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { playRandomGame } from '../scripts/random-player.ts';
+import type { Session } from '../src/session.ts';
+import { current, deserialize, parseSeed, perform, playAll, serialize, startSession, undo } from '../src/session.ts';
+import { arrange, names } from './helpers.ts';
+
+const { state: finished, actions } = playRandomGame(5, 'saver');
+const full: Session = actions.reduce(perform, startSession(5));
+
+describe('sessions', () => {
+  it('restores the same game from a save, including at every open choice', () => {
+    expect(deserialize(serialize(full))).toEqual(full);
+    expect(current(full)).toEqual(finished);
+    const atChoice = full.states.findIndex((state) => state.pending !== null);
+    expect(atChoice).toBeGreaterThan(0);
+    const partial = { ...full, actions: full.actions.slice(0, atChoice), states: full.states.slice(0, atChoice + 1) };
+    expect(deserialize(serialize(partial))).toEqual(partial);
+  });
+
+  it('undoes every move back to the start, across turns and after the game is over', () => {
+    let session = full;
+    for (let left = full.actions.length; left > 0; left--) {
+      session = undo(session);
+      expect(current(session)).toBe(full.states[left - 1]);
+    }
+    expect(session).toEqual(startSession(5));
+    expect(undo(session)).toBe(session);
+  });
+
+  it('gives the same cards again after undoing and repeating a move', () => {
+    const again = perform(undo(full), full.actions.at(-1)!);
+    expect(current(again)).toEqual(finished);
+  });
+
+  it.each([
+    ['not JSON', '{'],
+    ['another version', JSON.stringify({ version: 99, seed: 1, mode: 'samael', actions: [] })],
+    ['a bad seed', JSON.stringify({ version: 1, seed: -1, mode: 'samael', actions: [] })],
+    ['an illegal move', JSON.stringify({ version: 1, seed: 1, mode: 'samael', actions: [{ type: 'playCard', card: 150 }] })],
+    ['an unknown opponent', JSON.stringify({ version: 1, seed: 1, mode: 'nobody', actions: [] })],
+    ['missing moves', JSON.stringify({ version: 1, seed: 1, mode: 'samael' })],
+  ])('rejects a save with %s', (_label, text) => {
+    expect(deserialize(text)).toBeNull();
+  });
+
+  it('reads seeds', () => {
+    expect(parseSeed(' 42 ')).toBe(42);
+    expect(parseSeed('4294967295')).toBe(4294967295);
+    for (const bad of ['', '-1', '1.5', 'abc', '4294967296']) expect(parseSeed(bad)).toBeNull();
+  });
+});
+
+describe('play all', () => {
+  const from = (state: ReturnType<typeof arrange>): Session => ({ seed: 1, mode: 'samael', actions: [], states: [state] });
+
+  it('plays the hand and any cards drawn, one undo step each', () => {
+    const start = from(arrange({ row: [], hand: ['militia', 'spike-vixen', 'shadow-star'], deck: ['mystic'] }));
+    const session = playAll(start);
+    expect(current(session).hand).toEqual([]);
+    expect(current(session)).toMatchObject({ power: 2, runes: 2 });
+    expect(session.actions).toHaveLength(4);
+  });
+
+  it('stops at a choice', () => {
+    const state = current(playAll(from(arrange({ row: [], hand: ['militia', 'void-initiate', 'mystic'] }))));
+    expect(state.pending).not.toBeNull();
+    expect(names(state, state.hand)).toEqual(['mystic']);
+  });
+});
