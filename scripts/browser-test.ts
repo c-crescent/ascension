@@ -345,7 +345,7 @@ try {
     playByMouse(browser, url, 'laptop-no-images', 14, 1366, 768, 'off'),
     playByMouse(browser, url, 'phone', 12, 390, 844, 'blocked'),
     playByMouse(browser, url, 'nemesis', 15, 1366, 768, 'working', 'nemesis'),
-    playByMouse(browser, url, 'nemesis-hard-phone', 16, 390, 844, 'working', 'nemesis-hard'),
+    playByMouse(browser, url, 'nemesis-hard-phone', 16, 390, 844, 'blocked', 'nemesis-hard'),
     nemesisTie(browser, url),
     playByKeyboard(browser, url, 13),
     smallThings(browser, url),

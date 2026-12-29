@@ -1,0 +1,24 @@
+# Changelog
+
+## 0.1.0 (2026-12-29)
+
+The first playable version: a solo browser game with the full Fourth Edition card set.
+
+### Game
+- All 53 Fourth Edition cards, with their rules enforced
+- Three opponents: Samael (official solo rules), Nemesis (fan-made variant by mo7189) and Nemesis
+  in hard mode
+- Card scans from the Ascension Game Database with a large preview, and text cards as a fallback
+- Unlimited undo, automatic saving and replayable seeds
+- Works with a mouse, by keyboard only, and on phone-sized screens
+
+### Card data
+- 1,188 card entries across 26 sets, theme packs and promos
+
+### Known limits
+- For private use only: there is no permission yet to show the card images publicly
+- Solo play and Fourth Edition cards only
+- The browser keeps one saved game at a time
+- The Cultist's picture is the Eternal version, because no Fourth Edition scan was found
+- Some rulings are our own choice where the rulebook is silent. They are marked **[default]** in
+  the [handoff](docs/SIMULATOR_HANDOFF.md)

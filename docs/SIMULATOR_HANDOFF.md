@@ -1,5 +1,8 @@
 # Handoff: browser-based Ascension simulator
 
+This is the original plan, kept for its rulings and decisions. To play, see [PLAYING.md](PLAYING.md).
+To work on the code, start with [DEVELOPMENT.md](DEVELOPMENT.md).
+
 Status: every step of the build order is done. Full games against Samael, Nemesis and Nemesis in
 hard mode can be played in the browser with card scans.
 
@@ -242,19 +245,19 @@ Finish and test each step before starting the next.
 
 ## Done when
 
-- [ ] Data tests pass: 53 definitions, 100 center deck cards, and every card has an effect.
-- [ ] Every card has at least one engine test, and every row in the effects table has its own.
-- [ ] Rulebook FAQ cases are tests: 8 Power defeats the Cultist 4 times; two Mystics pay for
+- [x] Data tests pass: 53 definitions, 100 center deck cards, and every card has an effect.
+- [x] Every card has at least one engine test, and every row in the effects table has its own.
+- [x] Rulebook FAQ cases are tests: 8 Power defeats the Cultist 4 times; two Mystics pay for
       a 3-cost and then a 1-cost Hero; a played card cannot be banished from hand; Heroes
       played this turn stay out of a mid-turn reshuffle.
-- [ ] Solo rules are tests: sliding after removals in any position, Samael's two picks, his
+- [x] Solo rules are tests: sliding after removals in any position, Samael's two picks, his
       Honor-only rewards, the pool emptying on either side's turn, and a tie as a loss.
-- [ ] Nemesis rules are tests: each of the five triggers, a Construct trigger doing both steps,
+- [x] Nemesis rules are tests: each of the five triggers, a Construct trigger doing both steps,
       the 5 Honor fallback, both tie-breaks, hard mode, and the discard pile reshuffle.
-- [ ] In both modes, many seeded games with random legal moves finish without errors, and no card is ever
+- [x] In both modes, many seeded games with random legal moves finish without errors, and no card is ever
       lost or duplicated.
-- [ ] The same seed and actions always give the same result.
-- [ ] A full game of each mode can be played in a browser, with images on and with images blocked.
+- [x] The same seed and actions always give the same result.
+- [x] A full game of each mode can be played in a browser, with images on and with images blocked.
 
 ## Adding other sets later
 
