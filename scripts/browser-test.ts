@@ -1315,7 +1315,7 @@ try {
       }
     }
   };
-  await Promise.all(Array.from({ length: availableParallelism() }, work));
+  await Promise.all(Array.from({ length: 2 * availableParallelism() }, work));
 } finally {
   await browser.close();
   await server.close();

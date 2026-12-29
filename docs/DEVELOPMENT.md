@@ -1,6 +1,6 @@
 # Developer guide
 
-TypeScript, Vite and Preact. There is no backend. Read the
+TypeScript, Vite and Preact. The game has no backend; only the owner's private card pictures come from one. Read the
 [handoff](SIMULATOR_HANDOFF.md) for the rulings behind each card and the owner's decisions.
 
 ## Commands
@@ -8,14 +8,15 @@ TypeScript, Vite and Preact. There is no backend. Read the
 | Command | What it does |
 |---|---|
 | `npm run dev` | Runs the game locally |
-| `npm test` | Unit tests, including 1,000 random games per opponent |
+| `npm test` | Unit tests, including 1,000 random games per opponent, with and without the expansion |
 | `npm run typecheck` | Checks types. `dev`, `build` and `test` do not |
 | `npm run build` | Builds the site into `dist/` |
-| `npm run test:browser` | Plays full games in Chromium with stand-in pictures. Add `-- <folder>` for screenshots |
+| `npm run test:browser` | Plays full games in Chromium with stand-in pictures. Add `-- <folder>` for screenshots, and a test's name after it to run only that one |
 | `npm run check-images` | Checks the 53 real image links. Run it by hand only, to go easy on the site |
-| `npm run play-game -- 7 nemesis` | Prints an automatic game: seed, then `samael`, `nemesis` or `nemesis-hard` |
+| `npm run play-game -- 7 nemesis` | Prints an automatic game: seed, then `samael`, `nemesis` or `nemesis-hard`, then `base` for Fourth Edition only |
 
-The browser test needs Chromium: `npx playwright-core install chromium`.
+The browser test needs Chromium: `npx playwright-core install chromium`. To use one you already have, set
+`CHROMIUM` to its path.
 
 ## Where things are
 
@@ -28,23 +29,26 @@ The browser test needs Chromium: `npx playwright-core install chromium`.
 | `src/engine/opponents.ts` | Samael and Nemesis |
 | `src/engine/score.ts`, `log.ts`, `rng.ts` | Scoring and game end, the log, and the seeded shuffle |
 | `src/cards/effects.ts` | What each card does |
-| `src/data/` | Card types and rulebook quantities. `cards.generated.ts` is built from the CSV |
+| `src/data/` | Card types, rulebook quantities and the list of card sets (`sets.ts`). `cards.generated.ts` is built from the CSV |
 | `src/session.ts` | Undo and saving |
 | `src/ui/` | The screen. `images.ts` builds every image link |
+| `src/ui/pictureStore.ts`, `Pictures.tsx` | The owner's private card pictures, and the sign-in |
 | `src/ui/cardMoves.ts`, `motion.tsx` | Which cards moved where, and the animations |
-| `src/ui/opponentTurn.ts` | What to show, step by step, when the opponent plays |
+| `src/ui/opponentTurn.ts` | What to show, step by step, when the opponent plays or a Fate banishes cards |
 | `scripts/` | Card import, automatic player, browser test and image check |
 
 ## How it works
 
-1. `scripts/import-cards.ts` turns the Fourth Edition rows of `ascension_all_sets_cards.csv` into
-   `cards.generated.ts`. Every command above runs it first. To correct a card, edit the CSV.
+1. `scripts/import-cards.ts` turns the rows of every set in `src/data/sets.ts` from
+   `ascension_all_sets_cards.csv` into `cards.generated.ts`. Every command above runs it first. To correct a card, edit the CSV.
 2. `applyAction(state, action)` returns a new state and rejects illegal actions. `legalActions(state)`
    lists what is allowed.
 3. A card effect is a list of steps kept in the state. When a step needs the player, `state.pending`
    holds the options, and `choose` is the only legal action.
-4. The screen draws the state and sends actions. A save is only the seed, opponent and actions, and
+4. The screen draws the state and sends actions. A save is only the settings and actions, and
    loading replays them.
+5. A card that enters the center row adds its Fate to `state.fates`. `runSteps` does them once the current
+   action is finished. A choice between things that are not cards is a `chooseOne` step, answered with `pick`.
 
 ## Rules to keep
 
@@ -54,9 +58,10 @@ The browser test needs Chromium: `npx playwright-core install chromium`.
 - Helpers in `moves.ts`, `zones.ts`, `steps.ts` and `opponents.ts` change the state they are given.
   Only call them on the copy made by `applyAction`.
 - The screen never decides rules. It asks the engine.
-- Automatic tests never contact the image site.
+- Automatic tests never contact the image site or the picture storage.
+- The storage's secret key never goes in the game or the repository. Neither do card pictures.
 - Changing the order of random draws, or what is legal, breaks old saves. If you do, raise
-  `SAVE_VERSION` in `session.ts`.
+  `SAVE_VERSION` in `session.ts`. `tests/sets.test.ts` loads games saved in 0.2 to catch this.
 
 ## Common changes
 
@@ -68,7 +73,21 @@ fails if one is missing.
 **An opponent:** add it to `OpponentMode` in `state.ts`, `OPPONENTS` in `opponents.ts`, `src/names.ts`
 and the start screen in `App.tsx`. Then add it to `tests/random-games.test.ts`.
 
-**A card set:** see "Adding other sets later" in the handoff.
+**A card set:** add it to `SET_IDS` in `types.ts` and to the end of `SETS` in `sets.ts`, and write a note for it
+in `App.tsx`. The start screen, saves and center deck follow from that. Then add an effect and a test for
+each card. See "Adding other sets later" in the handoff.
+
+## Private card pictures
+
+They are in the private `card-images` bucket of a Supabase project, and only its one user can read them.
+`pictureStore.ts` talks to it with plain requests. The project address and publishable key in that file are
+meant to be public: access is decided by the bucket's policy (`SELECT` on `storage.objects` for signed-in
+users, that bucket only), and sign-ups are off.
+
+- Files sit at the top of the bucket, named after the card's ID: `lunar-stag.png`. PNG, JPG and WebP work.
+- To replace a picture, upload it under the same name. Devices fetch it again at the next visit.
+- Order: private picture, linked scan (not in the public build), text card. The game never waits.
+- The tests use a stand-in. Signing in to the real project has to be checked by its owner.
 
 ## Releases
 

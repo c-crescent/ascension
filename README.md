@@ -2,7 +2,7 @@
 
 Two things for the *Ascension* deckbuilding game:
 
-- **A solo browser game** with the Fourth Edition cards (version 0.2)
+- **A solo browser game** with the Fourth Edition and Return of the Fallen cards (version 0.3)
 - **Card data:** 1,188 card entries across 26 sets, theme packs and promos
 
 ## Files
@@ -13,6 +13,7 @@ Two things for the *Ascension* deckbuilding game:
 | `ascension_all_sets_cards.csv` | The same card list as plain CSV |
 | `ascension_4th_edition_cards.csv` | Fourth Edition only (53 cards) |
 | `docs/ascension_4th_edition_rules.md` | Short summary of the Fourth Edition rulebook, written for AI agents |
+| `docs/return_of_the_fallen_rules.md` | What the Return of the Fallen expansion adds, with every ruling |
 | `docs/PLAYING.md` | How to play the browser game |
 | `docs/DEVELOPMENT.md` | How the browser game is built, tested and released |
 | `docs/SIMULATOR_HANDOFF.md` | The original plan for the browser game, with every card ruling |
@@ -22,7 +23,7 @@ Two things for the *Ascension* deckbuilding game:
 
 ## Simulator
 
-A browser game for solo play against Samael (official solo rules) or the Nemesis ([fan-made variant by mo7189](docs/SIMULATOR_HANDOFF.md#nemesis-mode), with a hard mode), using the Fourth Edition cards. Card pictures load from the Ascension Game Database; a switch in the game turns them off.
+A browser game for solo play against Samael (official solo rules) or the Nemesis ([fan-made variant by mo7189](docs/SIMULATOR_HANDOFF.md#nemesis-mode), with a hard mode), using the Fourth Edition cards, with Return of the Fallen as an optional expansion. Card pictures load from the Ascension Game Database; a switch in the game turns them off.
 
 With [Node.js](https://nodejs.org/) 22.12 or newer:
 

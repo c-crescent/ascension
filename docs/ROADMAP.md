@@ -1,5 +1,7 @@
 # Roadmap: version 0.2
 
+*Version 0.3, the first expansion, is described in the [changelog](../CHANGELOG.md).*
+
 **Goal:** make the game clear and pleasant to play. You should be able to *see* what happened, above
 all on your opponent's turn, instead of reading it in the log.
 

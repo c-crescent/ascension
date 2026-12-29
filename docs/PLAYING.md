@@ -1,6 +1,6 @@
 # How to play
 
-A solo browser version of *Ascension: Fourth Edition*. You build a deck, defeat Monsters and
+A solo browser version of *Ascension: Fourth Edition*, with the *Return of the Fallen* expansion. You build a deck, defeat Monsters and
 try to finish with more Honor than your opponent.
 
 ## Start the game
@@ -16,8 +16,8 @@ Open the address it prints. `npm install` is only needed the first time and afte
 
 The table needs a wide screen. On a phone, hold it sideways.
 
-With card pictures, run it on your own computer only. They come from another site and the art belongs to
-the publisher. A public copy should use text cards only, as the GitHub Pages build does.
+With the linked card pictures, run it on your own computer only. They come from another site and the art
+belongs to the publisher. A public copy should use text cards only, as the GitHub Pages build does.
 
 ## Choose an opponent
 
@@ -40,6 +40,24 @@ Nemesis is a fan-made variant, "MO's Realms Solo Variant" by mo7189. The new car
 
 If it has nothing to take, it gains 5 Honor instead. If cards are tied, you may be asked to pick
 which one it takes.
+
+## Choose the card sets
+
+**Fourth Edition** is always in the game. **Return of the Fallen** adds 65 cards to the Center Deck. It is
+ticked for your first game, and after that the game remembers your choice. Expect a longer Center Deck,
+more questions and a slightly harder game.
+
+What is new in the expansion:
+
+- **Fate:** an effect that happens when a card enters the Center Row, even on your opponent's turn. The card
+  glows purple. If you get to choose something, the game asks.
+- **The Void:** some cards let you acquire or defeat cards that are in the Void, at their normal cost.
+- **Samael the Fallen:** defeat him and he stays beside your Constructs. From then on you can keep the
+  Monsters you defeat, and play them for Power equal to their cost.
+
+The [expansion rules](return_of_the_fallen_rules.md) list every ruling.
+
+## Other settings
 
 The **Honor Pool** can be 50, 100, 150 or 200. The solo rule is 50; bigger pools make longer
 games, and usually easier ones because your Deck has more time to grow.
@@ -67,7 +85,8 @@ Unspent Runes and Power are lost. If you can still do something useful, the butt
 **End anyway?** Click it again to confirm.
 
 When a card needs a choice, a message says what to pick and the possible cards light up. Choices
-you may skip have a button for it.
+you may skip have a button for it. Cards in your Discard Pile, your Deck or the Void open in a row above
+your Hand. A choice between two effects shows two buttons.
 
 ## What the screen shows
 
@@ -97,11 +116,21 @@ summary, shows the opponent's last turn again. With Animations off, you only get
 **Card images** in the top bar turns the pictures off and uses text cards. Text also appears by
 itself if a picture is missing.
 
+## Private card pictures
+
+**Card pictures**, in the top bar and on the New game screen, is for the owner of this project's private
+picture storage. The game needs no account, and visitors who are not signed in see what they always did.
+
+After you sign in with your email and password, your browser stays signed in. Each picture is downloaded the
+first time you see its card and then kept on that device, so it also shows without a connection. A
+card without a private picture shows its linked scan, if this copy of the game has them, or its text.
+**Sign out** removes the pictures from the device.
+
 ## Keyboard shortcuts
 
 | Key | Action |
 |---|---|
-| 1 – 9 | Play that card from your Hand, or choose it when a card asks |
+| 1 – 9 | Play that card from your Hand, or choose it when a card asks. Also picks the first, second, ... button |
 | A | Play all |
 | E or Space | End turn. Press again to confirm |
 | R | Undo. Hold for a second to undo the whole turn |
@@ -129,6 +158,8 @@ Honor than your opponent, so a tie is a loss.
 
 - **Text instead of a picture:** the image site did not answer. The game still works, and reloading
   the page tries again.
+- **"The picture storage cannot be reached":** you may be offline, or the storage was paused after a week
+  without use. Its owner can wake it in the Supabase dashboard. Pictures already on the device still show.
 - **"Your saved game could not be loaded":** an update changed the rules or cards. Start a new game.
 - **"This browser is not saving your game":** storage is blocked or full. This can happen in private
   windows.

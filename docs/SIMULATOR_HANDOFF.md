@@ -237,7 +237,7 @@ Construct effects (decided by the project owner):
   the Construct is played, or once their condition is met. They wait for the current effect.
 - Hedron Cannon also gives 1 Power for each Mechana Construct that enters play later in the turn.
 - Only effects with a cost (`abilities`) are used by hand: Yggdrasil Staff's Honor and Tablet of
-  Time's Dawn.
+  Time's Dawn. (Return of the Fallen adds Black Hole, Project Alpha, Reclamax and Serpentcall.)
 
 ## Build order
 
@@ -269,9 +269,20 @@ Finish and test each step before starting the next.
 - [x] The same seed and actions always give the same result.
 - [x] A full game of each mode can be played in a browser, with images on and with images blocked.
 
+## Return of the Fallen (0.3)
+
+Added as an optional set on top of Fourth Edition. Its rules and every ruling are in
+[return_of_the_fallen_rules.md](return_of_the_fallen_rules.md). Decided by the project owner: Fourth Edition
+is always in, the expansion is on for a first game, and all cards use their original art and text until the
+whole 15th Anniversary Edition is available.
+
+The automatic player ("saver", 1,000 games each) wins less often with the expansion: 10.9% against Samael
+(14.8% without), 16.5% against Nemesis (25.9%) and 14.4% in hard mode (24.2%). It ignores what the new
+cards are good for, so this says little about a skilled player.
+
 ## Adding other sets later
 
-- Load them from `ascension_all_sets_cards.csv`, filtered by `Edition`.
+- Add them to `src/data/sets.ts`. The import reads their rows from `ascension_all_sets_cards.csv` by `Edition`.
 - Image paths vary by set, and some scans are missing. Sample links for Return of the Fallen,
   Storm of Souls, Rise of Vigil, Realms Unraveled and Dawn of Champions returned 404.
 - Some sets lack copy counts, so their center decks cannot be built from this data yet. See
