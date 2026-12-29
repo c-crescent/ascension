@@ -1,9 +1,9 @@
 # Handoff: browser-based Ascension simulator
 
-Status: steps 1 to 4 of the build order are done, in `simulator/`. A full Samael game can be
+Status: steps 1 to 4 of the build order are done. A full Samael game can be
 played in the browser with text cards. Card scans are step 5, next.
 
-Run from `simulator/`: `npm install`, then `npm run dev`, `npm test`, `npm run typecheck` or
+Run from the repo root (all paths here are relative to it): `npm install`, then `npm run dev`, `npm test`, `npm run typecheck` or
 `npm run build`. `npm run play-game -- 7` plays seed 7 with a simple automatic player and prints the log.
 `npm run test:browser` plays whole games in a real browser; it needs Chromium, installed with
 `npx playwright-core install chromium`.
@@ -25,8 +25,8 @@ the rulebook. Follow them unless told otherwise, and keep them easy to change.
 
 | File | Use |
 |---|---|
-| `ascension_4th_edition_rules.md` | Rules, setup, timing, edge cases, solo variant |
-| `ascension_all_sets_cards.csv` | Source of the 53 card definitions: rows where `Edition` is `Fourth Edition`. Imported by `simulator/scripts/import-cards.ts` |
+| `docs/ascension_4th_edition_rules.md` | Rules, setup, timing, edge cases, solo variant |
+| `ascension_all_sets_cards.csv` | Source of the 53 card definitions: rows where `Edition` is `Fourth Edition`. Imported by `scripts/import-cards.ts` |
 | `README.md` | Column meanings and known data gaps |
 
 ## Scope of the first version
@@ -43,8 +43,8 @@ Out for now: other sets, deck editing.
 
 ## Architecture **[default]**
 
-TypeScript + Vite, static site, no backend. Put it all in `simulator/`, so the card data stays at
-the repo root. The build reads the CSV from there; do not keep a second copy.
+TypeScript + Vite, static site, no backend. The code sits at the repo root
+next to the card data. The build reads the CSV from there; do not keep a second copy.
 
 - `engine/`: pure rules code. No DOM, network, clock or `Math.random`.
   `applyAction(state, action) -> state`, plus `legalActions(state)`. State is plain JSON
@@ -138,7 +138,7 @@ turn in five. That is how the variant works, not a bug.
 - 53 definitions: 2 starter, 3 always available, 48 in the center deck.
 - The copy counts of the 48 add up to 100. Assert this in a test.
 - `Copies in Center Deck` says `starter` or `always available` for the other five. Their
-  quantities are in `simulator/src/data/quantities.ts`: Apprentice 8 and Militia 2;
+  quantities are in `src/data/quantities.ts`: Apprentice 8 and Militia 2;
   Mystic 20; Heavy Infantry 20; Cultist 1, which never leaves.
 - Monsters have no end-game Honor value. Their reward is in `Monster Honor Reward`.
 - `ascension_4th_edition_cards.csv` has the same values but lacks that column and the
@@ -203,13 +203,13 @@ More defaults where the rulebook is silent:
 - **Nothing left to refill the center deck:** leave the row slot empty **[default]**.
 
 How the engine handles effects:
-- An effect is a list of steps (`simulator/src/engine/steps.ts`). When a step needs a choice,
+- An effect is a list of steps (`src/engine/steps.ts`). When a step needs a choice,
   `state.pending` holds the options and `choose` is the only legal action.
 - Bonuses that react to something are automatic. "Once per turn" gains are used by the player
   with `useConstruct`; a card can have more than one.
 
-How the interface works (`simulator/src/ui/`, Preact):
-- `simulator/src/session.ts` keeps every position, so undo is unlimited, back to the start of
+How the interface works (`src/ui/`, Preact):
+- `src/session.ts` keeps every position, so undo is unlimited, back to the start of
   the game (decided by the project owner). Saves in the browser hold only the seed and moves,
   and loading replays them. A rules change can make an old save unloadable; the page says so.
 - The interface asks the engine what is legal and never decides rules itself.

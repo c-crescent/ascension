@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { parseCards } from './parse-cards.ts';
 
 const EDITION = 'Fourth Edition';
-const source = new URL('../../ascension_all_sets_cards.csv', import.meta.url);
+const source = new URL('../ascension_all_sets_cards.csv', import.meta.url);
 const target = new URL('../src/data/cards.generated.ts', import.meta.url);
 
 const cards = parseCards(readFileSync(source, 'utf8'), EDITION);

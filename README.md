@@ -9,9 +9,18 @@ Card data for the *Ascension* deckbuilding game: 1,188 card entries across 26 se
 | `ascension_all_sets_cards.xlsx` | All cards, plus tabs for a per-set summary, website errors fixed, and editions not included |
 | `ascension_all_sets_cards.csv` | The same card list as plain CSV |
 | `ascension_4th_edition_cards.csv` | Fourth Edition only (53 cards) |
-| `ascension_4th_edition_rules.md` | Short summary of the Fourth Edition rulebook, written for AI agents |
-| `SIMULATOR_HANDOFF.md` | Plan for a solo browser-based simulator, starting with the Fourth Edition |
-| `simulator/` | The simulator itself. Solo play against Samael works, with text cards. Run `npm install` and `npm run dev` in that folder |
+| `docs/ascension_4th_edition_rules.md` | Short summary of the Fourth Edition rulebook, written for AI agents |
+| `docs/SIMULATOR_HANDOFF.md` | Plan for a solo browser-based simulator, starting with the Fourth Edition |
+| `src/`, `scripts/`, `tests/` | The simulator (see below) |
+
+## Simulator
+
+A browser game for solo play against Samael, using the Fourth Edition cards. To play:
+
+```
+npm install
+npm run dev
+```
 
 ## How values were chosen
 
