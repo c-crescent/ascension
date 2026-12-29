@@ -6,7 +6,8 @@ all on your opponent's turn, instead of reading it in the log.
 0.2 changes how the game looks and feels. The cards and opponents stay the same. Free
 Construct effects now happen by themselves, so games saved in 0.1 cannot be continued.
 
-Status: steps 1 and 2 are built. The rest is proposed.
+Status: **released as 0.2.0** on 2026-12-29. All five steps are built, without the parts the project owner
+dropped (see "Not in 0.2").
 
 ## What 0.1 gets wrong
 
@@ -19,7 +20,7 @@ Status: steps 1 and 2 are built. The rest is proposed.
 | Costs and gains are words, which are slow to scan | Steps 1 and 2 |
 | The log repeats lines like "You played Apprentice" | Step 2 |
 | Undoing a whole turn takes many clicks | Step 5 |
-| Starting a new game destroys the old one for good | Step 5 |
+| Starting a new game destroys the old one for good | Not fixed: dropped |
 
 ## Build order
 

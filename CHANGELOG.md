@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-29)
+
+A new table, animations for every move, and a Nemesis turn you can follow.
 
 - New full-width table layout: whole cards, large resource counts, and piles you click to open
 - Card text shows only when the scan is missing or turned off
@@ -21,6 +23,7 @@
 - Defeating the Cultist and copying a Hero have their own animations
 - Decks show a card back drawn for this game, and the discard pile shows its newest card
 - The Void is a purple whirl that pulls cards in, and Samael's Pool (or Nemesis' Pool) a red one
+- Space ends the turn, like E
 - Hold Undo or R for a second to undo your whole turn
 - Fixed keyboard focus getting lost when the Nemesis asks you to break a tie
 - Samael's Pool sits next to the Void. Both open as a carousel of cards, newest first
