@@ -170,9 +170,14 @@ async function playByMouse(browser: Browser, url: string, name: string, seed: nu
   return `${name}, images ${images}: ${moves} moves, ${choices} choices, then undone to the start`;
 }
 
+/** Waits until nothing moves. Nothing may be left behind. */
+async function still(page: Page): Promise<void> {
+  await page.waitForFunction(() => document.getAnimations().length === 0 && !document.querySelector('.motion > *, [data-moving], .counting'));
+}
+
 /** Plays with Tab and Enter only. After every move, focus must land somewhere useful. */
-async function playByKeyboard(browser: Browser, url: string, seed: number) {
-  const { page, problems } = await open(browser, url, seed, 1366, 768);
+async function playByKeyboard(browser: Browser, url: string, seed: number, mode: OpponentMode = 'samael', motion = false) {
+  const { page, problems } = await open(browser, url, seed, 1366, 768, 'working', mode, motion);
   const focused = () =>
     page.evaluate(() => {
       const element = document.activeElement!;
@@ -192,11 +197,17 @@ async function playByKeyboard(browser: Browser, url: string, seed: number) {
     await page.keyboard.press('Enter');
     if (!first && !(await isOver(page))) assert(!(await focused()).lost, 'focus is not lost');
     first = false;
+    // With animations on, most moves are cut short by the next key. Let some of them finish.
+    if (motion && step % 12 === 0) {
+      await still(page);
+      await check(page);
+    }
   }
+  if (motion) await still(page);
   await check(page);
   assert.deepEqual(problems, []);
   await page.close();
-  return 'keyboard: played a full game';
+  return `keyboard: played a full game against ${mode}, animations ${motion ? 'on' : 'off'}`;
 }
 
 /** The opponent's cards and the Void open as carousels that scroll by button, key and wheel. */
@@ -301,6 +312,78 @@ async function carouselScrolling(browser: Browser, url: string) {
     await page.close();
   }
   return 'carousel scrolling: wheel, drag, quick keys and swipe';
+}
+
+/** Clicking during an animation, the speed setting, and Undo. */
+async function movement(browser: Browser, url: string) {
+  const { page, problems } = await open(browser, url, 1, 1366, 768, 'blocked', 'samael', true);
+  // The player can buy a card on the right, and then the one that slides into its place.
+  const session = findPosition('samael', (session) => {
+    const state = current(session);
+    const buy = (card: number | null) => ({ type: 'acquire', card: card! }) as const;
+    const canBuy = (from: Session, card: number | null) =>
+      legalActions(current(from)).some((action) => action.type === 'acquire' && action.card === card);
+    return !state.pending && canBuy(session, state.row[4]!) && canBuy(perform(session, buy(state.row[4]!)), state.row[2]!);
+  });
+  const load = async () => {
+    await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(session));
+    await page.reload();
+  };
+  const row = current(session).row as number[];
+  const middle = async (card: number) => {
+    const { x, y, width, height } = (await page.locator(`[data-instance="${card}"]`).boundingBox())!;
+    return { x: x + width / 2, y: y + height / 2 };
+  };
+  /** Holds every animation at one moment, so the test does not depend on speed. */
+  const freeze = (time: number) =>
+    page.evaluate((time) => document.getAnimations().forEach((animation) => {
+      animation.pause();
+      animation.currentTime = time;
+    }), time);
+
+  await load();
+  const spot = await middle(row[4]!);
+  const spotTwo = await middle(row[2]!);
+  await page.mouse.click(spot.x, spot.y);
+  await freeze(150); // The bought card is away, and the others have just started to slide.
+  assert(await page.locator('.motion .flying').count() > 0);
+  await shoot(page, 'buying');
+  assert(Math.abs((await middle(row[2]!)).x - spotTwo.x) < 40, 'the card is still near its old place');
+  await page.mouse.click(spotTwo.x, spotTwo.y);
+  await page.evaluate(() => document.getAnimations().forEach((animation) => animation.play()));
+  const actions = (await saved(page)).actions.slice(session.actions.length);
+  assert.deepEqual(actions.map((action) => 'card' in action && action.card), [row[4], row[2]], 'a click counts for the card seen there');
+  await still(page);
+  await check(page);
+
+  // Undo is instant, even in the middle of a move.
+  await load();
+  await page.mouse.click(spot.x, spot.y);
+  await page.locator('[data-undo]').click({ force: true });
+  assert.equal(await page.locator('.motion > *, [data-moving]').count(), 0);
+  assert.equal((await saved(page)).actions.length, session.actions.length);
+  await check(page);
+
+  // The setting is remembered, and Off means nothing moves.
+  const speeds = page.getByLabel('Animations');
+  assert.equal(await speeds.inputValue(), 'Normal');
+  const lengths: number[] = [];
+  for (const speed of ['Normal', 'Fast', 'Off']) {
+    await speeds.selectOption(speed);
+    await load();
+    assert.equal(await speeds.inputValue(), speed);
+    lengths.push(await page.evaluate((card) => {
+      document.querySelector<HTMLElement>(`[data-instance="${card}"]`)!.click();
+      return new Promise<number>((done) => setTimeout(() => done(Math.max(0, ...document.getAnimations().map((animation) => Number(animation.effect!.getComputedTiming().endTime)))), 60));
+    }, row[4]!));
+    await still(page);
+    await check(page);
+  }
+  assert(Math.abs(lengths[0]! - 2 * lengths[1]!) < 2, `Fast takes half the time: ${lengths}`);
+  assert.equal(lengths[2], 0);
+  assert.deepEqual(problems, []);
+  await page.close();
+  return 'movement: clicks on moving cards, instant undo, and speeds';
 }
 
 /** Samael's cards are consumed and his numbers count up, without holding up the game. */
@@ -697,8 +780,12 @@ try {
     discardChoice(browser, url),
     paidConstruct(browser, url),
     playByKeyboard(browser, url, 13),
+    playByKeyboard(browser, url, 21, 'samael', true),
+    playByKeyboard(browser, url, 22, 'nemesis', true),
+    playByKeyboard(browser, url, 23, 'nemesis-hard', true),
     shortcuts(browser, url),
     motion(browser, url),
+    movement(browser, url),
     carousels(browser, url),
     carouselScrolling(browser, url),
     smallThings(browser, url),

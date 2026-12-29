@@ -83,6 +83,10 @@ you may skip have a button for it.
 - **Log:** everything that has happened, turn by turn. "×3" means it happened three times in a row.
 
 **See a card up close:** hover over it, move to it with Tab, or press and hold it on a phone.
+
+**Animations** in the top bar can be Normal, Fast or Off. You never have to wait for them: any click or
+key finishes them at once and still counts.
+
 **Card images** in the top bar turns the pictures off and uses text cards. Text also appears by
 itself if a picture is missing.
 

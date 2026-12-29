@@ -13,9 +13,9 @@ import type { Session } from '../session.ts';
 import { current, perform, playAll, undo } from '../session.ts';
 import { Card } from './Card.tsx';
 import type { Place } from './cardMoves.ts';
-import { cardMoves } from './cardMoves.ts';
 import { Carousel } from './Carousel.tsx';
-import { Count, prepareConsume } from './motion.tsx';
+import type { Speed } from './motion.tsx';
+import { Count, currentSpeed, finishMotion, listenToFinish, prepareMotion, Pulse, setSpeed, SPEEDS } from './motion.tsx';
 import type { IconName } from './Icon.tsx';
 import { Icon } from './Icon.tsx';
 import { Preview, PreviewContext, usePreviewState } from './preview.tsx';
@@ -117,7 +117,9 @@ function Resource({ icon, label, amount, extra }: {
   return (
     <span class={`resource ${icon}`}>
       <Icon name={icon} />
-      <b data-resource={label}>{amount}</b>
+      <b data-resource={label}>
+        <Pulse value={amount} />
+      </b>
       <span>
         {label}
         {extra && <small>{extra}</small>}
@@ -129,7 +131,7 @@ function Resource({ icon, label, amount, extra }: {
 function Totals({ state, side }: { state: GameState; side: Side }) {
   const total = score(state, side);
   const tokens = state.honorTokens[side];
-  const number = (value: number) => (side === 'opponent' ? <Count value={value} state={state} /> : value);
+  const number = (value: number) => (side === 'opponent' ? <Count value={value} state={state} /> : <Pulse value={value} />);
   return (
     <span class="totals">
       {side === 'player' ? 'You' : state.mode === 'samael' ? 'Samael' : 'Nemesis'} <Icon name="honor" />
@@ -178,7 +180,8 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
   const help = useRef<HTMLDialogElement>(null);
   const endButton = useRef<HTMLButtonElement>(null);
   const motionLayer = useRef<HTMLDivElement>(null);
-  const consume = useRef<((layer: HTMLElement) => void) | null>(null);
+  const startMotion = useRef<(() => void) | null>(null);
+  const [speed, showSpeed] = useState(currentSpeed);
   const usedKeyboard = useRef(false);
   const { shown, controls } = usePreviewState();
 
@@ -187,17 +190,27 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
   useLayoutEffect(() => {
     setConfirming(false);
     controls.hide(); // The card it belongs to may have moved.
-    motionLayer.current!.replaceChildren(); // A new move ends any animation.
-    consume.current?.(motionLayer.current!);
-    consume.current = null;
     if (state.result) window.scrollTo(0, 0);
-    if (!usedKeyboard.current || document.activeElement !== document.body) return;
-    root.current
-      ?.querySelector<HTMLElement>('.end button, .message button, .hand .live, .live, .end-turn')
-      ?.focus();
+    // A button that was just disabled keeps the focus for a moment, then loses it.
+    if (usedKeyboard.current && document.activeElement?.matches('body, :disabled')) {
+      root.current
+        ?.querySelector<HTMLElement>('.end button, .message button, .hand .live, .live, .end-turn')
+        ?.focus();
+    }
+    startMotion.current?.();
+    startMotion.current = null;
   }, [state]);
 
-  const act = (action: Action) => update(perform(session, action));
+  useEffect(listenToFinish, []);
+
+  /** Shows a new position, with the cards moving to it. Undo skips this, so it is instant. */
+  const advance = (next: Session, action: Action) => {
+    if (next === session) return;
+    startMotion.current = prepareMotion(root.current!, motionLayer.current!, state, current(next), action);
+    update(next);
+  };
+  const act = (action: Action) => advance(perform(session, action), action);
+  const playHand = () => advance(playAll(session), { type: 'playCard', card: state.hand[0]! });
   const prompt = pending && describePrompt(state, pending);
   const summary = opponentSummary(state);
   // During the opponent's own turn, the marks would point at the wrong cards.
@@ -223,19 +236,13 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
 
   const canEnd = pending === null && result === null;
   const canPlayAll = canEnd && state.hand.length > 0;
-  const undoMove = () => session.actions.length > 0 && update(undo(session));
+  const undoMove = () => {
+    finishMotion();
+    if (session.actions.length > 0) update(undo(session));
+  };
   const endTurn = () => {
     if (!confirming && hasMovesLeft(state)) setConfirming(true);
-    else {
-      const next = perform(session, { type: 'endTurn' });
-      if (state.mode === 'samael') {
-        const taken = cardMoves(state, current(next), { type: 'endTurn' }).filter(({ stage }) => stage === 'consume');
-        consume.current = prepareConsume(
-          taken.flatMap(({ card }) => root.current!.querySelector(`[data-instance="${card}"]`) ?? []),
-        );
-      }
-      update(next);
-    }
+    else act({ type: 'endTurn' });
   };
 
   const onShortcut = (event: KeyboardEvent) => {
@@ -251,7 +258,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1];
     const card = digit === undefined ? undefined : state.hand[Number(digit) - 1];
     if (card !== undefined) behaviour(card, { type: 'playCard', card }, '').onClick?.();
-    else if (key === 'a' && canPlayAll) update(playAll(session));
+    else if (key === 'a' && canPlayAll) playHand();
     else if (key === 'r') undoMove();
     else if (key === 's' && prompt?.skip) act({ type: 'choose', card: null });
     else if (key === 'l') setShowLog(!showLog);
@@ -289,7 +296,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
             <p>In your discard pile:</p>
             <div class="cards">
               {discardOptions.map((card) => (
-                <Card key={card} cropped card={definition(state, card)} {...behaviour(card, null, '')} />
+                <Card key={card} choice={card} cropped card={definition(state, card)} {...behaviour(card, null, '')} />
               ))}
             </div>
           </div>
@@ -323,6 +330,20 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                   onChange={(event) => setImages(event.currentTarget.checked)}
                 />
                 Card images
+              </label>
+              <label class="switch">
+                Animations
+                <select
+                  value={speed}
+                  onChange={(event) => {
+                    setSpeed(event.currentTarget.value as Speed);
+                    showSpeed(currentSpeed());
+                  }}
+                >
+                  {SPEEDS.map((name) => (
+                    <option key={name}>{name}</option>
+                  ))}
+                </select>
               </label>
               <button type="button" onClick={() => help.current?.showModal()}>
                 Shortcuts
@@ -465,7 +486,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                   type="button"
                   data-play-all
                   disabled={!canPlayAll}
-                  onClick={() => update(playAll(session))}
+                  onClick={playHand}
                 >
                   <Icon name="play" /> Play all
                 </button>

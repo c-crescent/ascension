@@ -12,8 +12,10 @@
 - Text cards use icons for Runes, Power and Honor, and much larger text
 - The log counts repeats on one line and separates turns more clearly
 - Keyboard shortcuts for the hand, Play all, End turn, Undo, Skip and the log. Press ? for the list
-- Samael visibly consumes the cards he takes, then his numbers count up. Off if your device asks for
-  less motion
+- Cards move: drawing, playing, buying, defeating, banishing, discarding, and the center row sliding
+  and refilling. Set Animations to Normal, Fast or Off. Off if your device asks for less motion
+- Samael visibly consumes the cards he takes, then his numbers count up
+- Fixed keyboard focus getting lost when the Nemesis asks you to break a tie
 - Samael's pool sits next to the Void. Both open as a carousel of cards, newest first
 - Restyled turn buttons beside the hand. End turn asks "End anyway?" on the button itself
 - Made for wide screens. Upright phones are no longer supported; turn the phone sideways

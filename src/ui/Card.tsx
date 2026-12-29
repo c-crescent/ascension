@@ -21,13 +21,15 @@ interface CardProps {
   tabIndex?: number;
   /** Which physical card this is, so animations can find it on the table. */
   instance?: CardId;
+  /** The same, for a second copy on screen. */
+  choice?: CardId;
 }
 
 /**
  * Everything written on the text card sits under the scan. It shows only if there is no scan,
  * and screen readers can always read it.
  */
-export function Card({ card, onClick, verb, price, badge, marked, cropped, tabIndex, instance }: CardProps) {
+export function Card({ card, onClick, verb, price, badge, marked, cropped, tabIndex, instance, choice }: CardProps) {
   const preview = usePreview(card);
   const printed = printedCost(card);
   const amount = price ?? printed;
@@ -43,6 +45,7 @@ export function Card({ card, onClick, verb, price, badge, marked, cropped, tabIn
       aria-description={onClick ? verb : undefined}
       data-card={card.id}
       data-instance={instance}
+      data-choice={choice}
       tabIndex={tabIndex}
       onClick={() => onClick?.()}
       {...preview}

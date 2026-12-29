@@ -84,34 +84,20 @@ without scrolling, and the browser games pass with images working, blocked and o
 
 ### 3. Card movement
 
-**Groundwork: done.** `cardMoves` in `src/ui/cardMoves.ts` lists every card's journey between two
-positions, in the order to show it. Each physical card and pile on the table can be found by its own
-mark (`data-instance`, `data-place`). The experiment this step needed is settled: the engine does
-not have to report the positions in between.
+**Done.** `cardMoves` in `src/ui/cardMoves.ts` lists every card's journey between two positions, in the
+order to show it. `src/ui/motion.tsx` shows them; every time is in its `TIMING` table. A whole
+turn's end takes about 2 seconds, and a single move under 0.7.
 
-What each move looks like, with times for one card and the wait before the next one starts:
-
-| Move | Look | Time | Next |
-|---|---|---|---|
-| Draw | Flies from your deck to its place in the hand, turning face up | 260 ms | 70 ms |
-| Reshuffle | A few card backs hop from the discard pile to the deck | 300 ms in all | |
-| Play | Slides from the hand up to the played cards or Constructs | 220 ms | 40 ms |
-| Acquire | Flies to your discard pile, or on top of your deck | 320 ms | 60 ms |
-| Defeat | Flashes red, then flies to the Void | 380 ms | |
-| Banish | Turns purple and shrinks into the Void | 420 ms | |
-| Discard | The hand and played cards sweep to the discard pile | 260 ms | 25 ms |
-| Consume | As now | 650 ms | 180 ms |
-| Lose | Constructs and hand cards drop to your discard pile | 320 ms | 60 ms |
-| Slide | Row cards glide right to close the gaps | 260 ms | together |
-| Refill | New cards fly from the center deck, turning face up | 300 ms | 90 ms |
-
-- Slides start while the leaving card is still fading, and refills while the row still slides. A
-  usual turn's end against Samael should take about 2 seconds.
-- Draws and the opponent's turn overlap, since they happen in different parts of the table.
-- Any click or key finishes everything at once. Undo is instant.
-- Runes, Power and your own Honor briefly light up when they change.
-- A setting: **Normal**, **Fast** (half the time) or **Off**. It starts as Off if the device asks for
-  less motion.
+- Draws, plays, purchases, defeats, banishes, discards, reshuffles, lost cards, row slides and new row
+  cards all move. Runes, Power and your own Honor light up when they change.
+- Any click or key finishes everything at once and still counts. A click on a moving card counts for
+  that card. Undo is instant.
+- **Animations** in the top bar: Normal, Fast (half the time) or Off. It starts as Off if the device
+  asks for less motion.
+- A card the Nemesis draws and takes in the same turn was never on the table, so only its back is
+  shown, on the center deck. Step 4 should show it properly.
+- The card back is a simple one drawn for this project. The scan site has no card back. The rulebook
+  pictures the official one (page 2), but small and blurry.
 
 **Done when** every move in the table is animated, and one full game per opponent with animations on
 ends in exactly the same position as with them off.

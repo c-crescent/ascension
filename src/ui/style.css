@@ -83,8 +83,15 @@ main { flex: 1; min-width: 0; padding: var(--pad) clamp(14px, 3vw, 56px); displa
 .top .totals small { margin-left: 6px; font-size: 16px; font-weight: 400; }
 .count-up { display: inline-block; font-variant-numeric: tabular-nums; }
 .counting { color: var(--gold); }
-.motion { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
-.card.consumed { position: absolute; box-shadow: 0 0 34px #ff5a3c; }
+/* Moving cards on the table are at 3, so this is above them, and the preview and log above this. */
+.motion { position: fixed; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
+.card.flying { position: absolute; margin: 0; box-shadow: 0 6px 18px #000a; will-change: transform; }
+/* Two classes, because the general card styles come later. */
+.card.card-back { border: 2px solid #b98a3a; background: repeating-linear-gradient(45deg, #ffffff0a 0 6px, transparent 6px 12px), radial-gradient(circle at center, #d9a441 0 9%, #1b2233 10% 21%, #b98a3a 22% 24%, #222c42 25%); }
+/* A card on its way cannot be hovered. Clicks on it are handled in motion.tsx. */
+[data-moving] { pointer-events: none; }
+[data-moving] .badge.next { opacity: 0; }
+select { padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; }
 .totals small { color: var(--soft); }
 
 .pile { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: #262d39; color: var(--soft); text-align: left; }
@@ -191,7 +198,7 @@ dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--
 .banner { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: center; }
 .banner > b { font-size: 16px; }
 .message button:not(.card) { padding: 2px 14px; border: 1px solid var(--gold); border-radius: 6px; background: var(--surface); }
-.from-discard { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); z-index: 1; width: min(900px, 96%); max-height: 46vh; overflow: auto; padding: 10px 14px 14px; border: 1px solid #c08bff; border-radius: 10px; background: var(--surface); box-shadow: 0 6px 26px #000c; }
+.from-discard { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); z-index: 4; width: min(900px, 96%); max-height: 46vh; overflow: auto; padding: 10px 14px 14px; border: 1px solid #c08bff; border-radius: 10px; background: var(--surface); box-shadow: 0 6px 26px #000c; }
 .from-discard p { margin-bottom: 8px; }
 
 .mine { flex: 1; display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 14px; }
@@ -203,7 +210,7 @@ dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--
 .end .totals { margin: 0 12px; }
 .end .totals small { display: inline; }
 
-aside { position: fixed; z-index: 1; top: 0; right: 0; bottom: 0; width: min(300px, 90vw); padding: 10px; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; background: var(--bg); border-left: 1px solid var(--line); box-shadow: -6px 0 26px #000a; }
+aside { position: fixed; z-index: 5; top: 0; right: 0; bottom: 0; width: min(300px, 90vw); padding: 10px; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; background: var(--bg); border-left: 1px solid var(--line); box-shadow: -6px 0 26px #000a; }
 .log { overflow: auto; list-style: none; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); font-size: 12px; }
 .log .turn { position: sticky; top: -8px; margin: 10px -10px 4px; padding: 4px 10px; border-block: 1px solid var(--line); background: #2a3240; font-weight: 700; }
 .log .turn:first-child { margin-top: -8px; }
@@ -213,4 +220,4 @@ aside { position: fixed; z-index: 1; top: 0; right: 0; bottom: 0; width: min(300
 .log .opponent { color: var(--power); }
 
 .switch { display: flex; gap: 6px; align-items: center; cursor: pointer; }
-.preview { position: fixed; z-index: 2; pointer-events: none; border-radius: 12px; overflow: hidden; background: #000; box-shadow: 0 8px 30px #000c; }
+.preview { position: fixed; z-index: 6; pointer-events: none; border-radius: 12px; overflow: hidden; background: #000; box-shadow: 0 8px 30px #000c; }

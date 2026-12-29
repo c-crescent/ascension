@@ -79,9 +79,7 @@ export function cardMoves(before: GameState, after: GameState, action: Action): 
     switch (to) {
       case 'played':
       case 'constructs':
-        if (from === 'discard') add('reshuffle', 'deck'); // Play all drew it on the way.
-        if (from === 'deck') add('draw', 'hand');
-        return add('play', to);
+        return add('play', to); // Straight from the deck if Play all drew it on the way.
       case 'hand':
         if (logged(card, 'toHand') || from === 'row' || from === 'always') return add('acquire', 'hand');
         if (from === 'discard') add('reshuffle', 'deck');
@@ -95,7 +93,9 @@ export function cardMoves(before: GameState, after: GameState, action: Action): 
         if (from !== 'centerDeck') add('recycle', 'centerDeck');
         return add('refill', 'row');
       case 'centerDeck':
-        if (from === 'row') add(logged(card, 'nemesisDiscard') || logged(card, 'defeat', 'opponent') ? 'consume' : logged(card, 'defeat') ? 'defeat' : 'banish', 'void');
+        if (from === 'row' && logged(card, 'nemesisDiscard')) add('consume', 'opponentDiscard');
+        else if (from === 'row' && logged(card, 'defeat', 'opponent')) add('consume', 'void');
+        else if (from === 'row') add(logged(card, 'defeat') ? 'defeat' : 'banish', 'void');
         else if (from !== 'void' && from !== 'opponentDiscard') add('banish', 'void');
         return add('recycle', 'centerDeck');
       case 'opponentCards':
