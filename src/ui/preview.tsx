@@ -1,10 +1,10 @@
 import { createContext } from 'preact';
 import { useContext, useMemo, useRef, useState } from 'preact/hooks';
 import type { CardDef } from '../data/types.ts';
+import { CardText } from './CardText.tsx';
 import type { Placement } from './images.ts';
 import { placePreview } from './images.ts';
 import { Scan } from './Scan.tsx';
-import { typeLine } from './text.ts';
 
 const HOVER_DELAY = 120;
 const PRESS_DELAY = 450;
@@ -106,11 +106,8 @@ export function Preview({ shown }: { shown: Shown | null }) {
   const style = `left:${left}px;top:${top}px;width:${width}px;height:${height}px`;
   return (
     <div class="preview" data-preview={card.id} aria-hidden="true" style={style}>
-      <div class={`preview-face ${card.faction ?? card.type}`}>
-        <b>{card.name}</b>
-        <span class="kind">{typeLine(card)}</span>
-        <span>{card.text}</span>
-        {card.honor > 0 && <span class="worth">Worth {card.honor}</span>}
+      <div class={`face ${card.faction ?? card.type}`}>
+        <CardText card={card} />
         {place.width >= READABLE_WIDTH && <Scan key={card.id} card={card} />}
       </div>
     </div>

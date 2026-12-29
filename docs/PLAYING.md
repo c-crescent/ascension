@@ -74,15 +74,29 @@ you may skip have a button for it.
 - **"Next" label:** the two cards your opponent takes or discards next.
 - **Line above your hand:** what your opponent just did, or what you need to choose.
 - **Your Constructs** are on the left above your hand, and the Heroes you played are on the right.
-- **Worth:** the Honor a card gives you at the end of the game.
+- **Gold star at the bottom of a card:** the Honor it gives you at the end of the game.
 - **For Mechana Constructs:** Runes from cards like Watchmaker's Altar. They are spent first.
 - **Decks and piles:** click one to see what is in it, listed by name and never in order. The center
   deck shows only its size.
-- **Log:** everything that has happened, turn by turn.
+- **Log:** everything that has happened, turn by turn. "×3" means it happened three times in a row.
 
 **See a card up close:** hover over it, move to it with Tab, or press and hold it on a phone.
 **Card images** in the top bar turns the pictures off and uses text cards. Text also appears by
 itself if a picture is missing.
+
+## Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| 1 – 9 | Play that card from your hand, or choose it when a card asks |
+| A | Play all |
+| E | End turn. Press again to confirm |
+| R or Ctrl+Z | Undo |
+| S | Skip an optional choice |
+| L | Open or close the log |
+| ? | Show this list in the game |
+
+Tab, Enter and Esc work too, so you can play without a mouse.
 
 ## Undo and saving
 

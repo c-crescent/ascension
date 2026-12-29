@@ -9,6 +9,9 @@
   click it to use it
 - Games saved in 0.1 cannot be continued, because of the Construct change
 - Choose an Honor Pool of 50, 100, 150 or 200 for a new game
+- Text cards use icons for Runes, Power and Honor, and much larger text
+- The log counts repeats on one line and separates turns more clearly
+- Keyboard shortcuts for the hand, Play all, End turn, Undo, Skip and the log. Press ? for the list
 - Restyled turn buttons beside the hand. End turn asks "End anyway?" on the button itself
 - Made for wide screens. Upright phones are no longer supported; turn the phone sideways
 

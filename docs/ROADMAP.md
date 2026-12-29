@@ -6,7 +6,7 @@ all on your opponent's turn, instead of reading it in the log.
 0.2 changes how the game looks and feels. The cards and opponents stay the same. Free
 Construct effects now happen by themselves, so games saved in 0.1 cannot be continued.
 
-Status: step 1 is built. The rest is proposed.
+Status: steps 1 and 2 are built. The rest is proposed.
 
 ## What 0.1 gets wrong
 
@@ -78,6 +78,7 @@ without scrolling, and the browser games pass with images working, blocked and o
 
 - The log groups repeats ("You played Apprentice x4") and separates turns more clearly.
 - Icons replace the words Runes, Power and Honor on text cards too, with text for screen readers.
+- Text cards have larger text, bigger still when there is little of it.
 
 **Done when** a text card can be read as quickly as a scan.
 
@@ -104,7 +105,7 @@ key finishes the animation at once.
 ### 5. Comfort
 
 - **Undo turn** and **Redo**.
-- Keyboard shortcuts for Play all, End turn and Undo, listed in a small help panel.
+- Keyboard shortcuts, listed in a small help panel. **Done.**
 - A new game keeps the previous one, so you can go back to it.
 - A better end screen: Honor by source (tokens, Heroes, Constructs), your most valuable cards, and
   **Play the same seed again**.

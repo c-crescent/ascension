@@ -15,7 +15,6 @@ import type { OpponentMode } from '../src/engine/state.ts';
 import type { Session } from '../src/session.ts';
 import { current, deserialize, perform, serialize, startSession } from '../src/session.ts';
 import { imageUrl } from '../src/ui/images.ts';
-import { typeLine } from '../src/ui/text.ts';
 import { playRandomGame } from './random-player.ts';
 
 const shots = process.argv[2];
@@ -130,7 +129,13 @@ async function playByMouse(browser: Browser, url: string, name: string, seed: nu
       await page.locator('.end-turn').click();
       await check(page);
       const { turn } = current(await saved(page));
-      if (turn === 8) await shoot(page, `${name}-turn-8`);
+      if (turn === 8) {
+        await shoot(page, `${name}-turn-8`);
+        await page.getByRole('button', { name: 'Log', exact: true }).click();
+        assert((await page.locator('.log .count').count()) > 0, 'the log counts repeats');
+        await shoot(page, `${name}-log`);
+        await page.getByRole('button', { name: 'Close log' }).click();
+      }
       if (turn === 5) {
         const before = await page.locator('main').innerText();
         await page.reload();
@@ -179,6 +184,75 @@ async function playByKeyboard(browser: Browser, url: string, seed: number) {
   assert.deepEqual(problems, []);
   await page.close();
   return 'keyboard: played a full game';
+}
+
+/** Plays a whole game with shortcuts only, buying with the mouse, then checks each key's limits. */
+async function shortcuts(browser: Browser, url: string) {
+  const { page, problems } = await open(browser, url, 18, 1366, 768);
+  const press = (key: string) => page.keyboard.press(key);
+  const count = async () => (await saved(page)).actions.length;
+  const endButton = page.locator('.end-turn');
+
+  await press('1');
+  assert.equal((await saved(page)).actions.at(-1)!.type, 'playCard');
+  await press('Shift+Digit1'); // How digits are typed on a French keyboard.
+  assert.equal(await count(), 2);
+  await press('r');
+  await press('Control+z');
+  assert.equal(await count(), 0);
+  await press('r'); // Nothing left to undo.
+  await press('9'); // No ninth card.
+  await press('s'); // Nothing to skip.
+  assert.equal(await count(), 0);
+
+  await press('e');
+  assert.equal(await endButton.innerText(), 'End anyway?');
+  await page.locator('.center-deck').click();
+  assert.equal(await endButton.innerText(), 'End turn', 'clicking elsewhere calls it off');
+  await press('l');
+  assert(await page.locator('.log').isVisible());
+  await press('Escape');
+  assert.equal(await page.locator('.log').count(), 0);
+  await press('?');
+  await page.getByRole('dialog', { name: 'Keyboard shortcuts' }).waitFor();
+  await shoot(page, 'shortcuts');
+  await press('a'); // Shortcuts pause while a list is open.
+  assert.equal(await count(), 0);
+  await press('Escape');
+
+  let skips = 0;
+  for (let step = 0; !(await isOver(page)); step++) {
+    assert(step < MAX_STEPS, 'the game ends');
+    const state = current(await saved(page));
+    const forSale = page.locator('.supply .card.live, .row .card.live');
+    if (state.pending) {
+      const before = await count();
+      const inHand = state.hand.slice(0, 9).findIndex((card) => state.pending!.options.includes(card));
+      if (state.pending.optional && skips++ % 2 === 0) await press('s');
+      else if (inHand !== -1) await press(String(inHand + 1));
+      else await page.locator('.card.live').last().click();
+      assert.equal(await count(), before + 1);
+    } else if (state.hand.length > 0) {
+      await press(step % 2 ? 'a' : '1');
+    } else if (await forSale.count()) {
+      await forSale.last().click();
+    } else {
+      await press('e');
+      if (current(await saved(page)).turn === state.turn && !(await isOver(page))) await press('e');
+    }
+  }
+  assert(skips > 0, 'S was used');
+  const total = await count();
+  await press('e');
+  assert.equal(await count(), total, 'E does nothing after the game');
+  await press('r');
+  assert.equal(await count(), total - 1);
+  await page.getByRole('button', { name: 'New game' }).click();
+  await page.getByLabel('Seed').pressSequentially('1r');
+  assert.equal(await count(), total - 1, 'typing a seed is not a shortcut');
+  assert.deepEqual(problems, []);
+  await page.close();
+  return 'shortcuts: played a full game';
 }
 
 /** The reminder before ending a turn early, replacing a game, and a damaged save. */
@@ -238,25 +312,6 @@ async function cardImages(browser: Browser, url: string) {
   const boxes = (target: Page) =>
     target.locator('.card').evaluateAll((cards) => cards.map((card) => JSON.stringify(card.getBoundingClientRect())));
   assert.deepEqual(await boxes(page), await boxes(blocked.page));
-  // Without scans, the text of every card must fit in the space kept for its picture.
-  for (const [width, height] of [[1366, 768], [1600, 1000], [1180, 545]] as const) {
-    await blocked.page.setViewportSize({ width, height });
-    const tooLong = await blocked.page.locator('.hand .face').first().evaluate((face, cards) => {
-      const original = face.innerHTML;
-      const [kind, text] = [face.querySelector('.kind')!, face.querySelector('.text')!];
-      const found = cards.filter((card) => {
-        kind.textContent = card.kind;
-        text.textContent = card.text;
-        return face.scrollHeight > face.clientHeight || face.scrollWidth > face.clientWidth;
-      });
-      face.innerHTML = original;
-      return found.map((card) => card.name);
-    }, CARDS.map((card) => ({ name: card.name, kind: typeLine(card), text: card.text })));
-    assert.deepEqual(tooLong, [], `text fits at ${width} x ${height}`);
-    const heights = await blocked.page.locator('.row .face').evaluateAll((faces) => faces.map((face) => face.clientHeight));
-    assert.equal(new Set(heights).size, 1, 'all pictures are the same size');
-  }
-  await blocked.page.setViewportSize({ width: 1366, height: 768 });
   // The rules text stays in the page for screen readers, under the scan.
   const first = current(await saved(page)).row[0]!;
   const id = current(await saved(page)).cards[first]!;
@@ -291,14 +346,14 @@ async function cardImages(browser: Browser, url: string) {
 
   // Blocked images: the preview shows the text instead.
   await blocked.page.locator('.row .card').first().hover();
-  assert((await blocked.page.locator('.preview').innerText()).includes(text));
+  assert((await blocked.page.locator('.preview').textContent())!.includes(text));
 
   // The switch stops the images at once and is remembered.
   await page.getByLabel('Card images').click();
   assert.equal(await page.locator('.scan').count(), 0);
   await row.first().hover();
   await preview.waitFor();
-  assert((await preview.innerText()).includes(text), 'the preview shows the text');
+  assert((await preview.textContent())!.includes(text), 'the preview shows the text');
   await page.reload();
   assert.equal(await page.getByLabel('Card images').isChecked(), false);
   assert.equal(await page.locator('.scan').count(), 0);
@@ -418,6 +473,32 @@ async function nemesisTie(browser: Browser, url: string) {
   return 'nemesis tie: asked, answered and undone';
 }
 
+/** Every text card must fit its card, from the smallest hand card to the preview. */
+async function textCards(browser: Browser, url: string) {
+  const { page, problems } = await open(browser, url, 1, 1366, 768, 'off');
+  for (const [width, cropped] of [[80, false], [112, false], [140, false], [181, false], [247, false], [110, true]] as const) {
+    await page.evaluate(
+      async ([path, width, cropped]) => (await import(path)).showCardSheet(width, cropped),
+      ['/scripts/card-sheet.tsx', width, cropped] as const,
+    );
+    const faces = page.locator('.cards .face');
+    await page.waitForFunction((count) => document.querySelectorAll('.cards .face').length === count, CARDS.length);
+    if (shots) await page.screenshot({ path: `${shots}/sheet-${width}.png`, fullPage: true });
+    const bad = await faces.evaluateAll((all, cropped) =>
+      all.flatMap((face) => {
+        const name = face.querySelector('.name')!;
+        const wide = face.scrollWidth > face.clientWidth || name.scrollWidth > name.clientWidth;
+        return wide || (!cropped && face.scrollHeight > face.clientHeight) ? [name.textContent] : [];
+      }), cropped);
+    assert.deepEqual(bad, [], `text fits on cards ${width}px wide`);
+    const words = await faces.locator('.text').allTextContents();
+    assert.deepEqual(words, CARDS.map((card) => card.text), 'screen readers get the full words');
+  }
+  assert.deepEqual(problems, []);
+  await page.close();
+  return 'text cards: all 53 fit at six sizes';
+}
+
 /** A real position with many Constructs, made busier still, at several sizes. */
 async function crowded(browser: Browser, url: string) {
   const session = findPosition('samael', (session) => {
@@ -462,9 +543,11 @@ try {
     playByMouse(browser, url, 'nemesis-hard-phone', 16, 844, 390, 'blocked', 'nemesis-hard'),
     nemesisTie(browser, url),
     crowded(browser, url),
+    textCards(browser, url),
     discardChoice(browser, url),
     paidConstruct(browser, url),
     playByKeyboard(browser, url, 13),
+    shortcuts(browser, url),
     smallThings(browser, url),
     cardImages(browser, url),
   ]);

@@ -74,8 +74,8 @@ main { flex: 1; min-width: 0; padding: var(--pad) clamp(14px, 3vw, 56px); displa
 .cards { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .icon { width: 1.05em; height: 1.05em; vertical-align: -0.15em; fill: currentColor; }
-.icon.runes, .cost.runes { color: var(--runes); }
-.icon.power, .cost.power { color: var(--power); }
+.icon.runes { color: var(--runes); }
+.icon.power { color: var(--power); }
 .icon.honor { color: var(--gold); }
 .totals b { font-size: 18px; }
 .totals small { color: var(--soft); }
@@ -85,6 +85,11 @@ main { flex: 1; min-width: 0; padding: var(--pad) clamp(14px, 3vw, 56px); displa
 dialog { color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; width: min(340px, 90vw); max-height: 80vh; padding: 16px; }
 dialog::backdrop { background: #000a; }
 dialog h2 { font-size: 16px; color: var(--ink); }
+.shortcuts { width: min(430px, 90vw); }
+.shortcuts dl { margin: 12px 0; display: grid; gap: 7px; }
+.shortcuts dl > div { display: grid; grid-template-columns: 104px 1fr; gap: 10px; }
+.shortcuts dt { color: var(--gold); font-weight: 700; }
+.shortcuts dd { margin: 0; }
 dialog ul { list-style: none; margin: 10px 0; }
 dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
 
@@ -108,16 +113,31 @@ dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--
 .monster { --tint: #e0584a; }
 
 .card { position: relative; flex: none; width: var(--card); aspect-ratio: 590 / 830; padding: 0; border: 0; border-radius: 8px; background: none; text-align: left; cursor: default; -webkit-touch-callout: none; user-select: none; touch-action: manipulation; }
-.face { position: absolute; inset: 0; overflow: hidden; display: flex; flex-direction: column; gap: 2px; padding: 4px 6px; border-top: 4px solid var(--tint, #8b95a5); border-radius: inherit; background: var(--surface); font-size: clamp(9.5px, calc(var(--card) * 0.07), 11.5px); line-height: 1.17; }
-.face .name { font-size: 1.1em; font-weight: 600; }
-.face .cost { font-weight: 600; }
-.face .kind { color: var(--soft); }
-.face .worth { margin-top: auto; }
-.worth { color: var(--gold); }
+/* Card text, sized from the card's own width (cqw), so it fits at any size. */
+.card, .preview { container-type: inline-size; }
+.face { position: absolute; inset: 0; overflow: hidden; display: flex; flex-direction: column; gap: 1.5cqw; padding: 3cqw 5cqw; border-top: 4px solid var(--tint, #8b95a5); border-radius: inherit; background: var(--surface); font-size: 8.4cqw; line-height: 1.18; }
+.head { display: flex; justify-content: space-between; gap: 3cqw; }
+.face .name { font-size: 9.4cqw; font-weight: 700; line-height: 1.1; }
+.face .cost { font-size: 12.5cqw; font-weight: 700; line-height: 1; }
+.face .kind { color: var(--soft); font-size: 7.6cqw; }
+.face .text.tiny { margin-block: auto; text-align: center; font-size: 26cqw; }
+.face .text.short { font-size: 13.2cqw; }
+.face .text.medium { font-size: 10.6cqw; }
+.face .text.long { font-size: 8.8cqw; }
+.face .worth { margin-top: auto; color: var(--gold); font-size: 10.5cqw; font-weight: 700; line-height: 1; }
+.amount { white-space: nowrap; }
+.text .amount { font-weight: 700; }
+.amount .icon { margin-left: 0.12em; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .scan { position: absolute; inset: -4px 0 0; width: 100%; height: calc(100% + 4px); object-fit: cover; object-position: top; opacity: 0; }
 .scan.ready { opacity: 1; }
 .card.cropped { width: var(--crop); aspect-ratio: 590 / 400; }
 .cropped .kind, .cropped .worth { display: none; }
+.cropped .name { font-size: 9.6cqw; }
+.cropped .cost { font-size: 11.5cqw; }
+/* Long texts fade out at the edge. The preview shows them in full. */
+.cropped .text:is(.tiny, .short, .medium, .long) { flex: 1; margin: 0; text-align: left; min-height: 0; overflow: hidden; font-size: 10cqw; mask-image: linear-gradient(#000 calc(100% - 10cqw), transparent); }
+.cropped .text.tiny:nth-child(n) { font-size: 17cqw; }
 .card.empty { display: flex; align-items: center; justify-content: center; color: var(--soft); border: 1px dashed var(--line); }
 .card.live { cursor: pointer; box-shadow: 0 0 0 2px var(--gold); }
 .card.live:hover { box-shadow: 0 0 0 3px var(--gold), 0 0 14px var(--gold); }
@@ -168,12 +188,12 @@ dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--
 
 aside { position: fixed; z-index: 1; top: 0; right: 0; bottom: 0; width: min(300px, 90vw); padding: 10px; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; background: var(--bg); border-left: 1px solid var(--line); box-shadow: -6px 0 26px #000a; }
 .log { overflow: auto; list-style: none; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); font-size: 12px; }
-.log .turn { margin-top: 8px; font-weight: 600; }
+.log .turn { position: sticky; top: -8px; margin: 10px -10px 4px; padding: 4px 10px; border-block: 1px solid var(--line); background: #2a3240; font-weight: 700; }
+.log .turn:first-child { margin-top: -8px; }
+/* A gap where the opponent's part of the turn starts. */
+.log li:not(.opponent, .turn) + .opponent { margin-top: 7px; }
+.log .count { color: var(--soft); font-weight: 600; }
 .log .opponent { color: var(--power); }
 
 .switch { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .preview { position: fixed; z-index: 2; pointer-events: none; border-radius: 12px; overflow: hidden; background: #000; box-shadow: 0 8px 30px #000c; }
-.preview-face { position: relative; aspect-ratio: 590 / 830; padding: 14px; display: flex; flex-direction: column; gap: 8px; border-top: 6px solid var(--tint, #8b95a5); background: var(--surface); }
-.preview-face b { font-size: 17px; }
-.preview-face .kind { color: var(--soft); }
-.preview-face .scan { inset: -6px 0 0; height: calc(100% + 6px); }

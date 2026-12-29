@@ -1,5 +1,7 @@
 import type { CardDef } from '../data/types.ts';
 import type { GameState } from '../engine/state.ts';
+import type { LogEntry } from '../engine/log.ts';
+import { describeLog } from '../engine/log.ts';
 import { definition } from '../engine/state.ts';
 import type { PendingChoice } from '../engine/steps.ts';
 import { capital, opponentName } from '../names.ts';
@@ -87,4 +89,31 @@ export function opponentSummary(state: GameState): string | null {
     `${opponent} discarded ${list(names.nemesisDiscard!)}. ` +
     `Trigger: ${trigger.name} (${typeLine(trigger)}). It ${main}.${lost}`
   );
+}
+
+export interface LogLine {
+  /** The first entry on this line. */
+  entry: LogEntry;
+  text: string;
+  count: number;
+}
+
+/** The log with repeats counted on one line, as long as nothing else happened in between. */
+export function logLines(state: GameState): LogLine[] {
+  const lines: LogLine[] = [];
+  let run: LogLine[] = [];
+  const kind = (entry: LogEntry) => `${entry.type} ${'side' in entry ? entry.side : ''}`;
+  for (const entry of state.log) {
+    if (run[0] && kind(run[0].entry) !== kind(entry)) run = [];
+    const text = describeLog(state, entry);
+    const same = run.find((line) => line.text === text);
+    if (same) {
+      same.count++;
+    } else {
+      const line = { entry, text, count: 1 };
+      run.push(line);
+      lines.push(line);
+    }
+  }
+  return lines;
 }

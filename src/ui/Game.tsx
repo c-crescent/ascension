@@ -4,7 +4,6 @@ import { EFFECTS } from '../cards/effects.ts';
 import type { Action } from '../engine/game.ts';
 import { legalActions, whyIllegal } from '../engine/game.ts';
 import type { LogEntry } from '../engine/log.ts';
-import { describeLog } from '../engine/log.ts';
 import { runePrice } from '../engine/moves.ts';
 import { score } from '../engine/score.ts';
 import type { CardId, GameState, Side } from '../engine/state.ts';
@@ -17,7 +16,7 @@ import type { IconName } from './Icon.tsx';
 import { Icon } from './Icon.tsx';
 import { Preview, PreviewContext, usePreviewState } from './preview.tsx';
 import { ImagesOn } from './Scan.tsx';
-import { describePrompt, opponentSummary, plural } from './text.ts';
+import { describePrompt, logLines, opponentSummary, plural } from './text.ts';
 
 function logClass(entry: LogEntry): string {
   if (entry.type === 'turn') return 'turn';
@@ -32,9 +31,10 @@ function Log({ state }: { state: GameState }) {
   }, [state]);
   return (
     <ol class="log" ref={list} tabIndex={0} aria-label="Game log">
-      {state.log.map((entry, index) => (
+      {logLines(state).map(({ entry, text, count }, index) => (
         <li key={index} class={logClass(entry)}>
-          {describeLog(state, entry)}
+          {text}
+          {count > 1 && <span class="count"> ×{count}</span>}
         </li>
       ))}
     </ol>
@@ -116,6 +116,16 @@ function Totals({ state, side }: { state: GameState; side: Side }) {
   );
 }
 
+const SHORTCUTS = [
+  ['1 – 9', 'Play that card from your hand, or choose it'],
+  ['A', 'Play all'],
+  ['E', 'End turn (press again to confirm)'],
+  ['R or Ctrl+Z', 'Undo'],
+  ['S', 'Skip an optional choice'],
+  ['L', 'Open or close the log'],
+  ['?', 'Show this list'],
+] as const;
+
 /** Whether ending the turn now would waste something. Tablet is left out: saving it is normal. */
 function hasMovesLeft(state: GameState): boolean {
   return legalActions(state).some(
@@ -140,6 +150,8 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
   const [confirming, setConfirming] = useState(false);
   const [showLog, setShowLog] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const help = useRef<HTMLDialogElement>(null);
+  const endButton = useRef<HTMLButtonElement>(null);
   const usedKeyboard = useRef(false);
   const { shown, controls } = usePreviewState();
 
@@ -179,6 +191,44 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
     };
   };
 
+  const canEnd = pending === null && result === null;
+  const canPlayAll = canEnd && state.hand.length > 0;
+  const undoMove = () => session.actions.length > 0 && update(undo(session));
+  const endTurn = () => {
+    if (!confirming && hasMovesLeft(state)) setConfirming(true);
+    else act({ type: 'endTurn' });
+  };
+
+  const onShortcut = (event: KeyboardEvent) => {
+    if (event.repeat || event.altKey || document.querySelector('dialog[open]')) return;
+    const key = event.key.toLowerCase();
+    if (event.ctrlKey || event.metaKey) {
+      if (key !== 'z' || event.shiftKey) return;
+      event.preventDefault();
+      undoMove();
+      return;
+    }
+    // By position, because some keyboards need Shift to type a digit.
+    const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1];
+    const card = digit === undefined ? undefined : state.hand[Number(digit) - 1];
+    if (card !== undefined) behaviour(card, { type: 'playCard', card }, '').onClick?.();
+    else if (key === 'a' && canPlayAll) update(playAll(session));
+    else if (key === 'r') undoMove();
+    else if (key === 's' && prompt?.skip) act({ type: 'choose', card: null });
+    else if (key === 'l') setShowLog(!showLog);
+    else if (key === 'escape') setShowLog(false);
+    else if (key === '?') help.current?.showModal();
+    else if (key === 'e' && canEnd) {
+      endButton.current?.focus(); // Moving on to something else then calls it off.
+      endTurn();
+    }
+  };
+  // Before the screen is painted, so a quick key press never acts on the previous position.
+  useLayoutEffect(() => {
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  });
+
   /** Free effects happen by themselves. A Construct with a paid effect is clicked to use it. */
   const inPlay = (card: CardId) => {
     const ability = EFFECTS[definition(state, card).id]?.abilities?.[0];
@@ -217,7 +267,10 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
         <div
           class={pending ? 'game choosing' : 'game'}
           ref={root}
-          onKeyDown={() => (usedKeyboard.current = true)}
+          onKeyDown={({ key }) => {
+            // Shortcuts work without focus, so they do not count as moving around by keyboard.
+            if (['Tab', 'Enter', ' '].includes(key)) usedKeyboard.current = true;
+          }}
           onPointerDown={() => (usedKeyboard.current = false)}
         >
           <header class="top">
@@ -241,6 +294,9 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                 />
                 Card images
               </label>
+              <button type="button" onClick={() => help.current?.showModal()}>
+                Shortcuts
+              </button>
               <button type="button" aria-expanded={showLog} onClick={() => setShowLog(!showLog)}>
                 Log
               </button>
@@ -361,20 +417,21 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                 <button
                   type="button"
                   data-play-all
-                  disabled={pending !== null || result !== null || state.hand.length === 0}
+                  disabled={!canPlayAll}
                   onClick={() => update(playAll(session))}
                 >
                   <Icon name="play" /> Play all
                 </button>
-                <button type="button" data-undo disabled={session.actions.length === 0} onClick={() => update(undo(session))}>
+                <button type="button" data-undo disabled={session.actions.length === 0} onClick={undoMove}>
                   <Icon name="undo" /> Undo
                 </button>
                 <button
                   type="button"
                   class={confirming ? 'end-turn confirming' : 'end-turn'}
                   aria-live="polite"
-                  disabled={pending !== null || result !== null}
-                  onClick={() => (!confirming && hasMovesLeft(state) ? setConfirming(true) : act({ type: 'endTurn' }))}
+                  disabled={!canEnd}
+                  onClick={endTurn}
+                  ref={endButton}
                   onBlur={() => setConfirming(false)}
                 >
                   {confirming ? 'End anyway?' : 'End turn'}
@@ -391,6 +448,25 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
               <Log state={state} />
             </aside>
           )}
+          <dialog
+            ref={help}
+            class="shortcuts"
+            aria-label="Keyboard shortcuts"
+            onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
+          >
+            <h2>Keyboard shortcuts</h2>
+            <dl>
+              {SHORTCUTS.map(([keys, what]) => (
+                <div key={keys}>
+                  <dt>{keys}</dt>
+                  <dd>{what}</dd>
+                </div>
+              ))}
+            </dl>
+            <form method="dialog">
+              <button type="submit">Close</button>
+            </form>
+          </dialog>
           <Preview shown={shown} />
         </div>
       </PreviewContext.Provider>

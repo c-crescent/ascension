@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { act, arrange, choose, endTurn } from './helpers.ts';
-import { describePrompt, opponentSummary } from '../src/ui/text.ts';
+import { describePrompt, logLines, opponentSummary } from '../src/ui/text.ts';
 
 const ROW = ['mephit', 'arha-initiate', 'wolf-shaman', 'spike-vixen', 'earth-tyrant', 'landtalker'];
 
@@ -45,4 +45,16 @@ it("sums up Samael's turn, and says nothing after an extra turn", () => {
   const heroes = arrange({ row: ['wolf-shaman', 'arha-initiate'] });
   expect(opponentSummary(endTurn(heroes))).toBe('Samael acquired Arha Initiate and Wolf Shaman.');
   expect(opponentSummary(endTurn(act(start, 'useConstruct', 'tablet-of-times-dawn')))).toBeNull();
+});
+
+it('counts repeats in the log, but keeps separate events apart', () => {
+  let state = arrange({ row: ROW, hand: ['apprentice', 'militia', 'apprentice', 'wolf-shaman', 'apprentice'], deck: ['mystic'] });
+  for (const id of ['apprentice', 'militia', 'apprentice', 'wolf-shaman', 'apprentice']) state = act(state, 'playCard', id);
+  expect(logLines(state).map(({ text, count }) => [text, count])).toEqual([
+    ['You played Apprentice', 2],
+    ['You played Militia', 1],
+    ['You played Wolf Shaman', 1],
+    ['You drew 1 card', 1],
+    ['You played Apprentice', 1],
+  ]);
 });
