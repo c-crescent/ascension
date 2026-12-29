@@ -35,14 +35,15 @@ it.each(['samael', 'nemesis', 'nemesis-hard'] as const)('explains every card in 
   for (let seed = 0; seed < 150; seed++) {
     const honorPool = seed % 2 ? 50 : 200; // Long games empty the center deck.
     const sets = [WITH_FALLEN, ALL_SETS, BASE_SETS][seed % 3]!;
-    let before = newGame(seed, mode, honorPool, sets);
+    const eventPile = sets === ALL_SETS && seed % 2 === 1;
+    let before = newGame(seed, mode, honorPool, sets, eventPile);
     playRandomGame(seed, (['anything', 'busy', 'saver'] as const)[Math.floor(seed / 3) % 3]!, (after, action) => {
       const moves = cardMoves(before, after, action);
       const found = problem(before, after, moves);
       if (found) throw new Error(`Seed ${seed}, ${JSON.stringify(action)}: ${found}`);
       for (const { stage } of moves) seen.add(stage);
       before = after;
-    }, mode, honorPool, sets);
+    }, mode, honorPool, sets, eventPile);
   }
   expect(STAGES.filter((stage) => !seen.has(stage))).toEqual(mode === 'samael' ? ['lose'] : []);
 }, 60_000);
@@ -55,6 +56,17 @@ describe('single moves', () => {
       'reshuffle: militia discard > deck',
       'draw: militia deck > hand',
     ]);
+  });
+
+  it('brings Soul Gems from their pile, and takes them away when used or left over', () => {
+    const sets = ['fourth-edition', 'storm-of-souls', 'immortal-heroes'] as const;
+    const start = arrange({ sets, row: ROW, hand: ['askara-of-souls'], gems: ['gem-wolf-shaman'], gemPile: ['gem-landtalker'], deck: ['mystic'] });
+    const gained = act(start, 'playCard', 'askara-of-souls');
+    expect(read(start, cardMoves(start, gained, PLAY))).toEqual(['play: askara-of-souls hand > played', 'gemArrive: gem-landtalker gemPile > gems']);
+    const used = act(gained, 'useCard', 'gem-landtalker');
+    expect(read(gained, cardMoves(gained, used, { type: 'useCard', card: gained.gems[1]! }))).toEqual(['gemLeave: gem-landtalker gems > spentGems']);
+    const ended = read(used, cardMoves(used, endTurn(used), { type: 'endTurn' }));
+    expect(ended).toContain('gemLeave: gem-wolf-shaman gems > spentGems');
   });
 
   it('banishes from the row, slides the rest and refills it', () => {

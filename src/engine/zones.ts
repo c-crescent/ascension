@@ -56,9 +56,15 @@ export function refillRow(state: GameState): void {
     if (card === undefined) break;
     const { id, type } = definition(state, card);
     if (type === 'event') {
-      if (state.event !== null) state.void.push(state.event);
-      state.event = card;
-      addLog(state, { type: 'event', card });
+      if (state.eventPile === null) {
+        leaveEvent(state);
+        state.event = card;
+      } else {
+        state.void.push(card); // A New Event card, which only turns over the next one.
+        leaveEvent(state);
+        state.event = drawFrom(state, state.eventPile, state.spentEvents, 'Events')!;
+      }
+      addLog(state, { type: 'event', card: state.event });
       continue;
     }
     row.unshift(card);
@@ -70,6 +76,33 @@ export function refillRow(state: GameState): void {
   }
   while (row.length < ROW_SIZE) row.unshift(null);
   state.row = row;
+}
+
+/** Takes the current Event away: to the Void, or to the Events that will be shuffled into a new pile. */
+export function leaveEvent(state: GameState): void {
+  if (state.event === null) return;
+  (state.eventPile === null ? state.void : state.spentEvents).push(state.event);
+  state.event = null;
+}
+
+/** The top card of a pile. An empty pile is first refilled with its used cards. */
+function drawFrom(state: GameState, pile: CardId[], spent: CardId[], what: 'Soul Gems' | 'Events'): CardId | undefined {
+  if (pile.length === 0 && spent.length > 0) {
+    pile.push(...spent.splice(0));
+    shuffle(state, pile);
+    addLog(state, { type: 'reshuffle', what });
+  }
+  return pile.pop();
+}
+
+/** Takes Soul Gems from the pile. The player can use them until the end of the turn. */
+export function gainGems(state: GameState, count: number): void {
+  for (let left = count; left > 0; left--) {
+    const gem = drawFrom(state, state.gemPile, state.spentGems, 'Soul Gems');
+    if (gem === undefined) return;
+    state.gems.push(gem);
+    addLog(state, { type: 'gainGem', card: gem });
+  }
 }
 
 /** The definition ID of the current Event, or null. */

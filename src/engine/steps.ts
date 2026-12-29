@@ -15,14 +15,17 @@ import {
   moveAcquired,
   moveDefeated,
   neighborsOf,
+  isLifebound,
   powerCost,
+  unite,
   whyUnaffordable,
 } from './moves.ts';
+import type { MoveTo } from './moves.ts';
 import { nemesisActs, OPPONENTS, opponentTakes, savior } from './opponents.ts';
 import { finishIfPoolEmpty } from './score.ts';
 import type { CardId, GameState } from './state.ts';
 import { definition } from './state.ts';
-import { currentEvent, drawCards, drawFromCenter, fillDeck, gainHonor, refillRow, removeFrom } from './zones.ts';
+import { currentEvent, drawCards, drawFromCenter, fillDeck, gainGems, gainHonor, leaveEvent, refillRow, removeFrom } from './zones.ts';
 
 export interface Gain {
   runes?: number;
@@ -30,6 +33,8 @@ export interface Gain {
   power?: number;
   honor?: number;
   draw?: number;
+  /** Soul Gems. */
+  gems?: number;
 }
 
 /**
@@ -43,7 +48,8 @@ export type Step = {
   | ({ do: 'gain' } & Gain)
   /** on: a Construct, if left out. */
   | { do: 'discount'; runes: number; on?: 'mechana' | 'hero' }
-  | { do: 'discountMonster'; power: number }
+  /** trophy: only for a Trophy Monster, wherever it is. */
+  | { do: 'discountMonster'; power: number; trophy?: true }
   | { do: 'heroesForHonor' }
   /** For the next Lifebound Hero. */
   | { do: 'waitForUnite'; gain: Gain }
@@ -54,7 +60,7 @@ export type Step = {
   | { do: 'spend'; runes: number }
   /** power: once, for the next Lifebound Hero. honor: for every one from now on. */
   | { do: 'waitForLifebound'; power?: number; honor?: number }
-  | { do: 'waitForMonster'; honor?: number; runes?: number }
+  | { do: 'waitForMonster'; honor?: number; runes?: number; gems?: number }
   | { do: 'allMechana' }
   /** Takes Honor tokens from an opponent who has more than the player. */
   | { do: 'steal'; amount: number }
@@ -65,6 +71,8 @@ export type Step = {
       optional: boolean;
       /** Only these cards. */
       among?: readonly CardId[];
+      /** This card too, where it was played. */
+      orPlayed?: CardId;
       type?: CardType;
       /** Power if it comes from the hand. */
       handPower?: number;
@@ -76,7 +84,7 @@ export type Step = {
       monsterHonor?: number;
     }
   /** orEnlightened: another card has to follow, unless this one is Enlightened. */
-  | { do: 'discardToDraw'; draw: number; orEnlightened?: true }
+  | { do: 'discardToDraw'; draw: number; gems?: number; orEnlightened?: true }
   /** Arha Rising: one of the cards just discarded may come back. */
   | { do: 'returnDiscarded'; cards: readonly CardId[] }
   /** Puts a Construct in play into the discard pile. */
@@ -87,6 +95,14 @@ export type Step = {
   | { do: 'heroToDeck' }
   | { do: 'putUnder'; card: CardId }
   | { do: 'peek' | 'topToDiscard' }
+  /** Beast Staff: reveals the top card of the deck, for its Honor. It stays there. */
+  | { do: 'honorOfTop' }
+  /** The Great Eclipse: names a Hero, which is Lifebound for the rest of the turn. */
+  | { do: 'nameLifebound' }
+  /** Akam, the Genie: takes a Wish counter. The last one banishes him. */
+  | { do: 'wish'; card: CardId }
+  /** Notes that an Event helped, once the player has taken its offer. */
+  | { do: 'eventDid'; event: CardId }
   | { do: 'returnPrime'; card: CardId }
   /** Banishes a Hero played this turn, if it is still there. */
   | { do: 'banishPlayed'; card: CardId; then: readonly Step[] }
@@ -116,7 +132,7 @@ export type Step = {
   /** Pays for a card in the Void, as though it were in the center row. */
   | { do: 'buyFromVoid'; type: CardType; mechana?: true; to?: 'centerBottom'; optional: boolean }
   /** by offers to move a card that was just acquired. moveNow: the player has already agreed. */
-  | { do: 'moveAcquired' | 'moveNow'; card: CardId; by: CardId; to: 'hand' | 'deckTop' }
+  | { do: 'moveAcquired' | 'moveNow'; card: CardId; by: CardId; to: MoveTo }
   | { do: 'moveDefeated'; card: CardId; to: 'discard' | 'centerBottom' }
   | { do: 'discardConstruct'; card: CardId }
   | { do: 'constructToHand' }
@@ -124,7 +140,7 @@ export type Step = {
   | { do: 'fillDeck' }
   | { do: 'nameCard'; honor: number }
   /** A choice between things that are not cards. card: the one that asks, or the one it is about. */
-  | { do: 'chooseOne'; card: CardId; about?: 'move' | 'spend' | 'peek'; choices: readonly { label: string; steps: readonly Step[] }[] }
+  | { do: 'chooseOne'; card: CardId; about?: 'move' | 'spend' | 'peek' | 'wish'; choices: readonly { label: string; steps: readonly Step[] }[] }
   /** What a card does on entering the center row. */
   | { do: 'fate'; card: CardId }
   | { do: 'banishNeighbor'; card: CardId; by: CardId }
@@ -136,6 +152,9 @@ export type Step = {
   | { do: 'breakTie'; cards: readonly CardId[] }
   | { do: 'startTurn' }
 );
+
+/** Counters Akam, the Genie starts with. */
+export const WISHES = 3;
 
 export interface PendingChoice {
   step: Step;
@@ -151,14 +170,25 @@ function costOf(state: GameState, card: CardId): number {
   return 'runes' in cost ? cost.runes : powerCost(state, card);
 }
 
+/** One of each card, sorted by physical card, so the order in the deck stays secret. */
+function oneOfEach(state: GameState, cards: readonly CardId[]): CardId[] {
+  const first = new Map<string, CardId>();
+  for (const card of cards.toSorted((a, b) => a - b)) {
+    const { id } = definition(state, card);
+    if (!first.has(id)) first.set(id, card);
+  }
+  return [...first.values()];
+}
+
 /** Cards the player can pick for a step, or null if the step needs no choice. */
 function optionsFor(state: GameState, step: Step): CardId[] | null {
   switch (step.do) {
     case 'banish': {
       const isType = (card: CardId) => step.type === undefined || definition(state, card).type === step.type;
-      if (step.from === 'hand') return state.hand.filter(isType);
+      const played = state.played.filter((card) => card === step.orPlayed);
+      if (step.from === 'hand') return [...played, ...state.hand].filter(isType);
       if (step.from === 'discard') return state.discard.filter(isType);
-      if (step.from === 'handOrDiscard') return [...state.hand, ...state.discard].filter(isType);
+      if (step.from === 'handOrDiscard') return [...played, ...state.hand, ...state.discard].filter(isType);
       return state.row
         .filter((card) => card !== null)
         .filter((card) => canBanish(state, card) && (step.among?.includes(card) ?? true));
@@ -210,14 +240,11 @@ function optionsFor(state: GameState, step: Step): CardId[] | null {
       return [step.card];
     case 'constructToHand':
       return state.discard.filter((card) => definition(state, card).type === 'construct');
-    case 'nameCard': {
-      // One of each card, sorted by physical card, so the order in the deck stays secret.
-      const first = new Map<string, CardId>();
-      for (const card of state.deck.toSorted((a, b) => a - b)) {
-        const { id } = definition(state, card);
-        if (!first.has(id)) first.set(id, card);
-      }
-      return [...first.values()];
+    case 'nameCard':
+      return oneOfEach(state, state.deck);
+    case 'nameLifebound': {
+      const own = [...state.played, ...state.hand, ...state.deck, ...state.discard];
+      return oneOfEach(state, own.filter((card) => definition(state, card).type === 'hero' && !isLifebound(state, card)));
     }
     case 'chooseOne':
       return [];
@@ -248,6 +275,7 @@ function runStep(state: GameState, step: Step): void {
       state.power += step.power ?? 0;
       gainHonor(state, 'player', step.honor ?? 0);
       drawCards(state, step.draw ?? 0);
+      gainGems(state, step.gems ?? 0);
       break;
     case 'discount':
       if (step.on === 'hero') state.heroDiscount += step.runes;
@@ -255,7 +283,8 @@ function runStep(state: GameState, step: Step): void {
       else state.constructDiscount += step.runes;
       break;
     case 'discountMonster':
-      state.powerDiscount += step.power;
+      if (step.trophy) state.trophyDiscount += step.power;
+      else state.powerDiscount += step.power;
       break;
     case 'heroesForHonor':
       state.heroesForHonor = true;
@@ -295,6 +324,23 @@ function runStep(state: GameState, step: Step): void {
       });
       break;
     }
+    case 'honorOfTop': {
+      fillDeck(state);
+      const top = state.deck.at(-1);
+      if (top === undefined) break;
+      addLog(state, { type: 'reveal', card: top });
+      gainHonor(state, 'player', definition(state, top).honor);
+      break;
+    }
+    case 'wish': {
+      const left = (state.wishes[step.card] ?? WISHES) - 1;
+      state.wishes[step.card] = left;
+      if (left === 0) banishTrophy(state, step.card);
+      break;
+    }
+    case 'eventDid':
+      addLog(state, { type: 'eventEffect', card: step.event });
+      break;
     case 'topToDiscard': {
       const top = state.deck.pop()!;
       state.discard.push(top);
@@ -327,8 +373,7 @@ function runStep(state: GameState, step: Step): void {
     case 'banishEvent':
       if (state.event === null) break;
       addLog(state, { type: 'banish', card: state.event, by: step.by });
-      state.void.push(state.event);
-      state.event = null;
+      leaveEvent(state);
       refillRow(state);
       break;
     case 'moveNow':
@@ -344,6 +389,7 @@ function runStep(state: GameState, step: Step): void {
     case 'waitForMonster':
       state.monsterBonus += step.honor ?? 0;
       state.monsterRunes += step.runes ?? 0;
+      state.monsterGems += step.gems ?? 0;
       break;
     case 'allMechana':
       state.allMechana = true;
@@ -435,11 +481,18 @@ function runChosen(state: GameState, step: Step, card: CardId): void {
       if (state.cards[top] === state.cards[card]) gainHonor(state, 'player', step.honor);
       break;
     }
+    case 'nameLifebound': {
+      addLog(state, { type: 'name', card });
+      const { id } = definition(state, card);
+      state.lifeboundNames.push(id);
+      if (state.played.some((other) => definition(state, other).id === id)) unite(state);
+      break;
+    }
     case 'discardToDraw':
       removeFrom(state.hand, card);
       state.discard.push(card);
       addLog(state, { type: 'discard', card });
-      if (step.draw > 0) state.steps.unshift({ do: 'gain', draw: step.draw });
+      if (step.draw > 0 || step.gems) state.steps.unshift({ do: 'gain', draw: step.draw, gems: step.gems ?? 0 });
       if (step.orEnlightened && definition(state, card).faction !== 'enlightened') state.steps.unshift({ do: 'discardToDraw', draw: 0 });
       offerReturn(state, card);
       break;
@@ -539,7 +592,7 @@ function fatesAreDue(state: GameState): boolean {
 /** Queues the free Construct effects earned but not yet given this turn. */
 function queueEveryTurnEffects(state: GameState): void {
   if (state.result !== null) return;
-  for (const card of state.constructs) {
+  for (const card of [...state.constructs, ...state.trophies]) {
     let gave = false;
     EFFECTS[definition(state, card).id]?.everyTurn?.forEach(({ gain, times }, index) => {
       const key = `${card}:every${index}`;

@@ -9,6 +9,7 @@ import { score } from '../engine/score.ts';
 import { setNames } from '../data/sets.ts';
 import type { CardId, GameState, Side } from '../engine/state.ts';
 import { definition } from '../engine/state.ts';
+import { WISHES } from '../engine/steps.ts';
 import { capital, MODE_LABELS, opponentName } from '../names.ts';
 import type { Session } from '../session.ts';
 import { current, perform, playAll, undo, undoTurn } from '../session.ts';
@@ -80,7 +81,7 @@ function PileFace({ state, cards, place, label, count }: {
   label: string;
   count?: ComponentChildren | false;
 }) {
-  const isDeck = place === 'deck' || place === 'centerDeck';
+  const isDeck = place === 'deck' || place === 'centerDeck' || place === 'gemPile';
   const isWhirl = place === 'void' || place === 'opponentCards';
   return (
     <>
@@ -138,8 +139,10 @@ function Pile({ title, label, state, cards, place }: {
 }
 
 /** A pile beside the center deck. Opens its cards as a carousel. */
-function OpenPile({ title, state, cards, place, counts = false }: {
+function OpenPile({ title, label = title, state, cards, place, counts = false }: {
   title: string;
+  /** Shorter, where there is little room. */
+  label?: string;
   state: GameState;
   cards: readonly CardId[];
   place: Place;
@@ -149,8 +152,8 @@ function OpenPile({ title, state, cards, place, counts = false }: {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" class={`pile ${place}`} data-place={place} onClick={() => setOpen(true)}>
-        <PileFace state={state} cards={cards} place={place} label={title} count={counts && <Count value={cards.length} state={state} />} />
+      <button type="button" class={`pile ${place}`} data-place={place} aria-label={`${title}: ${cards.length}`} onClick={() => setOpen(true)}>
+        <PileFace state={state} cards={cards} place={place} label={label} count={counts && <Count value={cards.length} state={state} />} />
       </button>
       {open && <Carousel title={title} state={state} cards={cards} onClose={() => setOpen(false)} />}
     </>
@@ -184,7 +187,7 @@ function playedPower(state: GameState, card: CardId): string | null {
 
 /** What makes cards cheaper for the rest of this turn. */
 function turnNotes(state: GameState): string {
-  const { mechanaRunes, constructDiscount, mechanaDiscount, heroDiscount, heroesForHonor, powerDiscount } = state;
+  const { mechanaRunes, constructDiscount, mechanaDiscount, heroDiscount, heroesForHonor, powerDiscount, trophyDiscount } = state;
   return [
     mechanaRunes > 0 && `+${mechanaRunes} for Mechana Constructs.`,
     constructDiscount > 0 && `Next Construct costs ${constructDiscount} less.`,
@@ -192,6 +195,7 @@ function turnNotes(state: GameState): string {
     heroDiscount > 0 && `Next Hero costs ${heroDiscount} less.`,
     heroesForHonor && 'Center Row Heroes cost their Honor.',
     powerDiscount > 0 && `Next Monster costs ${powerDiscount} less.`,
+    trophyDiscount > 0 && `Next Trophy Monster costs ${trophyDiscount} less.`,
   ].filter(Boolean).join(' ');
 }
 
@@ -200,7 +204,8 @@ function EventStrip({ state }: { state: GameState }) {
   const { show, hide } = useContext(PreviewContext);
   const card = state.event === null ? null : definition(state, state.event);
   const preview = usePreview(card);
-  if (card === null) return <span class="event-strip none" data-place="event"><span class="event-art">No Event</span></span>;
+  const left = state.eventPile && <span class="badge">{state.eventPile.length} left</span>;
+  if (card === null) return <span class="event-strip none" data-place="event"><span class="event-art">No Event</span>{left}</span>;
   return (
     <button
       type="button"
@@ -220,6 +225,7 @@ function EventStrip({ state }: { state: GameState }) {
           <Scan key={card.id} card={card} />
         </span>
       </span>
+      {left}
     </button>
   );
 }
@@ -240,7 +246,7 @@ function Totals({ state, side }: { state: GameState; side: Side }) {
 }
 
 const SHORTCUTS = [
-  ['1 – 9', 'Play that card from your Hand, or choose it. Also picks a numbered choice'],
+  ['1 – 9', 'Play that card from your Hand, or choose it. Soul Gems come after your cards. Also picks a numbered choice'],
   ['A', 'Play all'],
   ['E or Space', 'End turn (press again to confirm)'],
   ['R', 'Undo. Hold for a second to undo the whole turn'],
@@ -253,7 +259,7 @@ const SHORTCUTS = [
 const HOLD = 1000;
 
 /** Saving these for a later turn is normal. */
-const OFTEN_SAVED = ['tablet-of-times-dawn', 'reclamax', 'autobuilder-5-0', 'cog-maw', 'dream-machine'];
+const OFTEN_SAVED = ['tablet-of-times-dawn', 'reclamax', 'autobuilder-5-0', 'cog-maw', 'dream-machine', 'spark-sprayer'];
 
 /** Whether ending the turn now would waste something. */
 function hasMovesLeft(state: GameState): boolean {
@@ -446,8 +452,8 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
     }
     // By position, because some keyboards need Shift to type a digit.
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1];
-    const card = digit === undefined || choices.length > 0 ? undefined : state.hand[Number(digit) - 1];
-    if (card !== undefined) behaviour(card, { type: 'playCard', card }, '').onClick?.();
+    const card = digit === undefined || choices.length > 0 ? undefined : [...state.hand, ...state.gems][Number(digit) - 1];
+    if (card !== undefined) behaviour(card, { type: state.gems.includes(card) ? 'useCard' : 'playCard', card }, '').onClick?.();
     else if (digit !== undefined && choices[Number(digit) - 1] && !show) act({ type: 'pick', option: Number(digit) - 1 });
     else if (key === 'a' && canPlayAll) playHand();
     else if (key === 'r') undoByKey();
@@ -489,7 +495,13 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
   /** A Trophy is clicked to banish it for its effect. */
   const inFront = (card: CardId) => {
     const trophy = trophyOf(state, card);
-    return behaviour(card, { type: 'useCard', card }, trophy ? `Banish it: ${trophy.label}` : '');
+    return behaviour(card, { type: 'useCard', card }, trophy ? (trophy.stays ? trophy.label : `Banish it: ${trophy.label}`) : '');
+  };
+  const trophyNote = (card: CardId) => {
+    const { id, trophy } = definition(state, card);
+    if (id === 'akam-the-genie') return `Wishes: ${state.wishes[card] ?? WISHES}`;
+    if (!trophy) return 'In front of you';
+    return trophyOf(state, card) || id === 'fanatic' ? 'Trophy' : 'Ongoing';
   };
   /** Snake Shaman's trade can wait until later in the turn. */
   const canTrade = (card: CardId) => state.traders.includes(card);
@@ -497,6 +509,7 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
   /** Tarik the Trickster can copy that effect without being a played Hero. */
   const played = [...state.played, ...state.traders.filter((card) => !state.played.includes(card))];
   const underNote = (card: CardId) => (state.under[card] ? `${state.under[card].length} under it` : null);
+  const hasGems = state.sets.includes('immortal-heroes');
   const hasEvents = state.sets.includes('storm-of-souls');
 
   let message: ComponentChildren = null;
@@ -638,12 +651,18 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
                 {hasEvents && <p class="notes">{turnNotes(state)}</p>}
               </section>
               <section class="decks" aria-label="Center Deck, opponent's cards and Void">
+                {hasGems && (
+                  <span class="pile" data-place="gemPile">
+                    <PileFace state={state} cards={state.gemPile} place="gemPile" label="Soul Gems" />
+                  </span>
+                )}
                 <span class="pile center-deck" data-place="centerDeck" title={setNames(session.sets)}>
                   <PileFace state={state} cards={state.centerDeck} place="centerDeck" label="Center Deck" />
                 </span>
                 <OpenPile
                   place="opponentCards"
                   title={state.mode === 'samael' ? "Samael's Pool" : "Nemesis' Pool"}
+                  label={hasGems && state.mode !== 'samael' ? 'Pool' : undefined}
                   state={state}
                   cards={state.opponentCards}
                   counts
@@ -652,6 +671,7 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
                   <OpenPile
                     place="opponentDiscard"
                     title="Nemesis' Discard"
+                    label={hasGems ? 'Discard' : undefined}
                     state={state}
                     cards={state.opponentDiscard}
                     counts
@@ -683,10 +703,9 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
                 </Strip>
                 {state.trophies.length > 0 && (
                   <Strip name="trophies" label="Trophies" count={state.trophies.length}>
-                    {state.trophies.map((card) => {
-                      const { trophy } = definition(state, card);
-                      return <Card key={card} instance={card} cropped card={definition(state, card)} badge={trophy ? 'Trophy' : 'In front of you'} {...inFront(card)} />;
-                    })}
+                    {state.trophies.map((card) => (
+                      <Card key={card} instance={card} cropped card={definition(state, card)} badge={trophyNote(card)} {...inFront(card)} />
+                    ))}
                   </Strip>
                 )}
                 <Strip name="played" label="Played Heroes" count={played.length}>
@@ -727,9 +746,13 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
                   </section>
                 ) : (
                   <section class="hand" aria-label="Your Hand">
-                    {state.hand.length === 0 && <p class="hint">Your Hand is empty</p>}
+                    {state.hand.length + state.gems.length === 0 && <p class="hint">Your Hand is empty</p>}
                     {state.hand.map((card) => (
                       <Card key={card} instance={card} card={definition(state, card)} badge={playedPower(state, card)} {...behaviour(card, { type: 'playCard', card }, 'Play')} />
+                    ))}
+                    {/* Not cards in the hand by the rules: Play all leaves them, and nothing can discard or banish them. */}
+                    {state.gems.map((card) => (
+                      <Card key={card} instance={card} card={definition(state, card)} badge="Soul Gem" {...behaviour(card, { type: 'useCard', card }, 'Use this Soul Gem')} />
                     ))}
                   </section>
                 )}

@@ -1,10 +1,10 @@
 import { EFFECTS, HELPERS } from '../cards/effects.ts';
 import { CARDS } from '../data/cards.generated.ts';
-import { BASE_SETS } from '../data/sets.ts';
+import { BASE_SETS, SETS } from '../data/sets.ts';
 import type { CardDef, SetId } from '../data/types.ts';
 import { addLog, logEventEffect } from './log.ts';
 import { nemesisReveal } from './opponents.ts';
-import { banishTrophy, buy, buyable, controls, isLifebound, isMechanaAnyway, isMechanaConstruct, trophyOf, useTrigger, whyUnaffordable } from './moves.ts';
+import { banishTrophy, buy, buyable, controls, isLifebound, isMechanaAnyway, isMechanaConstruct, trophyOf, unite, useTrigger, whyUnaffordable } from './moves.ts';
 import { shuffle } from './rng.ts';
 import { finishIfPoolEmpty } from './score.ts';
 import type { Step } from './steps.ts';
@@ -33,17 +33,25 @@ export function newGame(
   mode: OpponentMode = 'samael',
   honorPool = HONOR_POOL,
   sets: readonly SetId[] = BASE_SETS,
+  hasEventPile = false,
 ): GameState {
   const cards: string[] = [];
   const centerDeck: CardId[] = [];
   const deck: CardId[] = [];
   const piles: Record<string, CardId[]> = {};
+  const eventPile: CardId[] | null = hasEventPile ? [] : null;
+  const gemPile: CardId[] = [];
+  const originals = sets.filter((id) => !SETS.find((set) => set.id === id)?.reprints).length;
   for (const card of CARDS) {
     // A card in two of the sets is dealt once, with the copies of the set that is not a reprint.
-    if (!sets.includes(card.set) || (printing(card.id, sets) === card && inOtherSet(card, sets))) continue;
-    const zone =
-      card.pile === 'center' ? centerDeck : card.pile === 'starter' ? deck : (piles[card.id] = []);
-    for (let copy = 0; copy < card.copies; copy++) zone.push(cards.push(card.id) - 1);
+    // The starter cards and basic piles are the same in every set, so Fourth Edition's are always used.
+    const isBasic = BASE_SETS.includes(card.set) && card.pile !== 'center';
+    if (!(isBasic || sets.includes(card.set)) || (printing(card.id, sets) === card && inOtherSet(card, sets))) continue;
+    if (card.pile === 'newEvent' && !hasEventPile) continue;
+    const zones = { center: centerDeck, newEvent: centerDeck, starter: deck, gems: gemPile, always: card.pile === 'always' ? (piles[card.id] = []) : [] };
+    const zone = eventPile && card.pile === 'center' && card.type === 'event' ? eventPile : zones[card.pile];
+    const copies = card.copies * (card.pile === 'newEvent' ? originals : 1);
+    for (let copy = 0; copy < copies; copy++) zone.push(cards.push(card.id) - 1);
   }
 
   const state: GameState = {
@@ -56,6 +64,11 @@ export function newGame(
     row: [],
     void: [],
     event: null,
+    eventPile,
+    spentEvents: [],
+    gemPile,
+    gems: [],
+    spentGems: [],
     piles,
     box: [],
     deck,
@@ -65,6 +78,7 @@ export function newGame(
     under: {},
     discard: [],
     trophies: [],
+    wishes: {},
     ...freshTurn(),
     tookCard: false,
     extraTurns: 0,
@@ -80,6 +94,8 @@ export function newGame(
   };
   shuffle(state, state.centerDeck);
   shuffle(state, state.deck);
+  if (eventPile) shuffle(state, eventPile);
+  if (gemPile.length > 0) shuffle(state, gemPile);
   refillRow(state);
   addLog(state, { type: 'turn' });
   drawCards(state, HAND_SIZE);
@@ -116,8 +132,10 @@ export function whyIllegal(state: GameState, action: Action): string | null {
 
   if (action.type === 'useCard') {
     if (state.traders.includes(card)) return state.runes > 0 ? null : 'not enough Runes';
+    if (state.gems.includes(card)) return null;
     if (!state.trophies.includes(card)) return 'not a card you can use';
     const trophy = trophyOf(state, card);
+    if (state.used.includes(`${card}:trophy`)) return 'already used this turn';
     return trophy && trophy.available?.(state, card) !== false ? null : 'it would do nothing';
   }
 
@@ -145,7 +163,7 @@ export function legalActions(state: GameState): Action[] {
         ability,
       })),
     ),
-    ...[...state.trophies, ...new Set(state.traders)].map((card) => ({ type: 'useCard' as const, card })),
+    ...[...state.gems, ...state.trophies, ...new Set(state.traders)].map((card) => ({ type: 'useCard' as const, card })),
     ...available.map((card) => ({ type: 'acquire' as const, card })),
     ...available.map((card) => ({ type: 'defeat' as const, card })),
     { type: 'endTurn' },
@@ -160,7 +178,13 @@ const ON_MECHANA: readonly (readonly [id: string, step: Step])[] = [
   ['synchronizer', { do: 'gain', runes: 1 }],
   ['weapon-303v', { do: 'gain', power: 3 }],
   ['personal-wormhole', { do: 'banish', from: 'handOrDiscard', optional: true }],
+  ['astrolabe-trx', { do: 'gain', honor: 1 }],
+  ['driller-mark-iv', { do: 'gain', gems: 1 }],
+  ['repurposer', { do: 'constructToHand' }],
 ];
+
+/** Cards that may come back from the discard pile then. */
+const RETURNS_ON_MECHANA: readonly string[] = ['p-r-i-m-e', 'recyclicrab'];
 
 function playCard(state: GameState, card: CardId): void {
   removeFrom(state.hand, card);
@@ -172,10 +196,12 @@ function playCard(state: GameState, card: CardId): void {
     if (isMechanaConstruct(state, card)) {
       if (!isMechanaAnyway(state, card)) logEventEffect(state, 'hedron-rising', card);
       for (const [id, step] of ON_MECHANA) {
+        // It would do nothing yet, so it can wait for a later one.
+        if (step.do === 'constructToHand' && !state.discard.some((other) => definition(state, other).type === 'construct')) continue;
         for (const other of controls(state, id)) if (useTrigger(state, other)) state.steps.push(step);
       }
       for (const other of state.discard) {
-        if (definition(state, other).id === 'p-r-i-m-e') state.steps.push({ do: 'returnPrime', card: other });
+        if (RETURNS_ON_MECHANA.includes(definition(state, other).id)) state.steps.push({ do: 'returnPrime', card: other });
       }
     }
     return;
@@ -188,11 +214,9 @@ function playCard(state: GameState, card: CardId): void {
     state.alsoLifebound.push(card);
   }
   if (isLifebound(state, card)) {
-    state.power += state.lifeboundBonus;
-    state.lifeboundBonus = 0;
+    unite(state);
     gainHonor(state, 'player', state.lifeboundHonor);
-    state.steps.push(...state.uniteGains.map((gain): Step => ({ do: 'gain', ...gain })));
-    state.uniteGains = [];
+    state.runes += controls(state, 'the-world-tree').length;
   }
   if (HELPERS.includes(id)) {
     gainHonor(state, 'player', state.helperHonor);
@@ -222,8 +246,20 @@ function useCard(state: GameState, card: CardId): void {
     });
     return;
   }
-  const { steps } = trophyOf(state, card)!;
-  banishTrophy(state, card);
+  if (state.gems.includes(card)) {
+    removeFrom(state.gems, card);
+    state.spentGems.push(card);
+    addLog(state, { type: 'useGem', card });
+    state.steps.push(...playSteps(state, card, card));
+    return;
+  }
+  const { steps, stays } = trophyOf(state, card)!;
+  if (stays) {
+    state.used.push(`${card}:trophy`);
+    addLog(state, { type: 'use', side: 'player', card });
+  } else {
+    banishTrophy(state, card);
+  }
   state.steps.push(...steps(state, card, []));
 }
 
@@ -231,6 +267,8 @@ function endTurn(state: GameState): void {
   state.discard.push(...state.played, ...state.hand);
   state.played = [];
   state.hand = [];
+  state.spentGems.push(...state.gems);
+  state.gems = [];
   Object.assign(state, freshTurn());
   drawCards(state, HAND_SIZE);
 

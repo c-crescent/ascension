@@ -6,18 +6,22 @@ export type Place =
   | 'deck' | 'hand' | 'played' | 'constructs' | 'discard' | 'trophies'
   | 'centerDeck' | 'row' | 'void' | 'always' | 'box'
   | 'opponentCards' | 'opponentDiscard'
+  /** Soul Gems the player can use, their pile, and the ones used up. The last two of the Events' own pile. */
+  | 'gems' | 'gemPile' | 'spentGems' | 'eventPile' | 'spentEvents'
   /** The current Event, and cards under Dreamer's Glass. */
   | 'event' | 'under';
 
 /** What happens to a card, in the order it should be shown. */
 export const STAGES = [
   'play', // hand to the table
+  'gemLeave', // a Soul Gem is used, or was not used in time
   'acquire', // to the discard pile, deck or hand
   'defeat', // to the Void
   'banish', // to the Void, or back to its pile or the box
   'discard', // to the discard pile
   'reshuffle', // discard pile to deck
   'draw', // deck to hand
+  'gemArrive', // a Soul Gem from its pile
   'lose', // the Nemesis makes the player discard
   'consume', // the opponent takes or throws away a center row card
   'slide', // along the center row
@@ -39,6 +43,7 @@ export interface CardMove {
 
 const ZONES = [
   'deck', 'hand', 'played', 'constructs', 'discard', 'trophies', 'centerDeck', 'void', 'box', 'opponentCards', 'opponentDiscard',
+  'gems', 'gemPile', 'spentGems', 'spentEvents',
 ] as const;
 
 /** The place of every card. */
@@ -48,6 +53,7 @@ export function placesOf(state: GameState): Place[] {
   for (const pile of Object.values(state.piles)) for (const card of pile) places[card] = 'always';
   for (const card of state.row) if (card !== null) places[card] = 'row';
   for (const card of Object.values(state.under).flat()) places[card] = 'under';
+  for (const card of state.eventPile ?? []) places[card] = 'eventPile';
   if (state.event !== null) places[state.event] = 'event';
   return places;
 }
@@ -79,6 +85,7 @@ export function cardMoves(before: GameState, after: GameState, action: Action): 
 
     // Ending a turn discards everything first, even cards that are drawn again at once.
     if (action.type === 'endTurn' && (from === 'hand' || from === 'played')) add('discard', 'discard');
+    if (action.type === 'endTurn' && from === 'gems') add('gemLeave', 'spentGems');
     if (from === to) {
       if (to === 'row' && before.row.indexOf(card) !== after.row.indexOf(card)) add('slide', 'row');
       return;
@@ -103,7 +110,7 @@ export function cardMoves(before: GameState, after: GameState, action: Action): 
         return add(logged(card, 'lose') ? 'lose' : 'discard', 'discard');
       case 'row':
       case 'event':
-        if (from !== 'centerDeck') add('recycle', 'centerDeck');
+        if (!['centerDeck', 'eventPile', 'spentEvents'].includes(from)) add('recycle', 'centerDeck');
         return add(to === 'row' ? 'refill' : 'event', to);
       case 'centerDeck':
         if (from === 'row' && logged(card, 'nemesisDiscard')) add('consume', 'opponentDiscard');
@@ -119,6 +126,17 @@ export function cardMoves(before: GameState, after: GameState, action: Action): 
         if (from === 'event' && after.event !== null) return add('event', 'void');
         if (logged(card, 'defeat', 'opponent')) return add('consume', 'void');
         return add(logged(card, 'defeat') ? 'defeat' : 'banish', 'void');
+      case 'gems':
+        if (from === 'spentGems') add('reshuffle', 'gemPile');
+        return add('gemArrive', 'gems');
+      case 'gemPile':
+        if (from === 'gems') add('gemLeave', 'spentGems');
+        return add('reshuffle', 'gemPile');
+      case 'eventPile':
+      case 'spentEvents':
+        return add(from !== 'event' ? 'reshuffle' : after.event === null ? 'banish' : 'event', to);
+      case 'spentGems':
+        return add('gemLeave', to);
       case 'always':
       case 'box':
         return add('banish', to);

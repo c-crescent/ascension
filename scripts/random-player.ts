@@ -36,11 +36,12 @@ export function playRandomGame(
   mode: OpponentMode = 'samael',
   honorPool?: number,
   sets?: readonly SetId[],
+  eventPile?: boolean,
 ): { state: GameState; actions: Action[] } {
   // The player's choices use their own generator, separate from the game's shuffles.
   const choices = { rng: (seed ^ 0x9e3779b9) >>> 0 };
   const actions: Action[] = [];
-  let state = newGame(seed, mode, honorPool, sets);
+  let state = newGame(seed, mode, honorPool, sets, eventPile);
   while (state.result === null) {
     if (actions.length >= MAX_MOVES) throw new Error(`Game ${seed} did not finish`);
     const options = narrow(state, legalActions(state), style);

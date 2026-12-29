@@ -1,4 +1,4 @@
-import { BASE_SETS, isPlayable } from './data/sets.ts';
+import { BASE_SETS, canHaveEventPile, isPlayable } from './data/sets.ts';
 import type { SetId } from './data/types.ts';
 import type { Action } from './engine/game.ts';
 import { applyAction, newGame } from './engine/game.ts';
@@ -13,6 +13,8 @@ export interface Session {
   /** The size of the Honor Pool at the start. */
   honorPool: number;
   sets: readonly SetId[];
+  /** Whether the Events have a pile of their own. */
+  eventPile: boolean;
   actions: readonly Action[];
   /** states[0] is the start; states[n] is the position after n actions. */
   states: readonly GameState[];
@@ -26,8 +28,9 @@ export function startSession(
   mode: OpponentMode = 'samael',
   honorPool = HONOR_POOL,
   sets: readonly SetId[] = BASE_SETS,
+  eventPile = false,
 ): Session {
-  return { seed, mode, honorPool, sets, actions: [], states: [newGame(seed, mode, honorPool, sets)] };
+  return { seed, mode, honorPool, sets, eventPile, actions: [], states: [newGame(seed, mode, honorPool, sets, eventPile)] };
 }
 
 export const current = (session: Session): GameState => session.states.at(-1)!;
@@ -70,14 +73,14 @@ export function playAll(session: Session): Session {
 }
 
 /** Only the game's settings and moves are saved; loading replays them. */
-export function serialize({ seed, mode, honorPool, sets, actions }: Session): string {
-  return JSON.stringify({ version: SAVE_VERSION, seed, mode, honorPool, sets, actions });
+export function serialize({ seed, mode, honorPool, sets, eventPile, actions }: Session): string {
+  return JSON.stringify({ version: SAVE_VERSION, seed, mode, honorPool, sets, eventPile, actions });
 }
 
 /** Returns null if the save is damaged or no longer fits the rules. */
 export function deserialize(text: string): Session | null {
   try {
-    const save = JSON.parse(text) as Pick<Session, 'seed' | 'mode' | 'honorPool' | 'sets' | 'actions'> & { version: number };
+    const save = JSON.parse(text) as Pick<Session, 'seed' | 'mode' | 'honorPool' | 'sets' | 'eventPile' | 'actions'> & { version: number };
     if (save.version !== SAVE_VERSION || parseSeed(String(save.seed)) === null) return null;
     if (!Object.hasOwn(OPPONENTS, save.mode)) return null;
     // Saves from before the size could be chosen have none.
@@ -86,7 +89,10 @@ export function deserialize(text: string): Session | null {
     // Saves from before 0.3 have none, and are Fourth Edition only.
     const sets = save.sets ?? BASE_SETS;
     if (!isPlayable(sets)) return null;
-    return save.actions.reduce(perform, startSession(save.seed, save.mode, honorPool, sets));
+    // Saves from before 0.5 have none.
+    const eventPile = save.eventPile ?? false;
+    if (typeof eventPile !== 'boolean' || (eventPile && !canHaveEventPile(sets))) return null;
+    return save.actions.reduce(perform, startSession(save.seed, save.mode, honorPool, sets, eventPile));
   } catch {
     return null;
   }

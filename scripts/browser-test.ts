@@ -10,7 +10,7 @@ import type { Browser, Page } from 'playwright-core';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 import { CARDS } from '../src/data/cards.generated.ts';
-import { ALL_SETS, BASE_SETS, SETS, setNames, SUGGESTED_SETS } from '../src/data/sets.ts';
+import { ALL_SETS, BASE_SETS, PACKAGES, packagesOf, setNames, setsOf, SUGGESTED_SETS } from '../src/data/sets.ts';
 import type { SetId } from '../src/data/types.ts';
 import type { Action } from '../src/engine/game.ts';
 import { legalActions } from '../src/engine/game.ts';
@@ -54,7 +54,7 @@ async function check(page: Page): Promise<void> {
   assert.equal(await shown('[data-resource="Honor Pool"]'), state.honorPool);
   assert.equal(await shown('[data-resource=Runes]'), state.runes);
   assert.equal(await shown('[data-resource=Power]'), state.power);
-  assert.equal(await page.locator('.hand .card').count(), state.result ? 0 : state.hand.length);
+  assert.equal(await page.locator('.hand .card:not(.gem)').count(), state.result ? 0 : state.hand.length);
   // Every whole card keeps the shape of a scan (590 x 830).
   const shapes = await page.locator('.row .card:not(.empty), .hand .card').evaluateAll((cards) =>
     cards.map((card) => card.clientHeight / card.clientWidth),
@@ -69,11 +69,12 @@ async function check(page: Page): Promise<void> {
     ...state.played,
     ...state.traders.filter((card) => !state.played.includes(card)),
     ...(state.result ? [] : state.hand),
+    ...state.gems,
   ];
   const marks = (attribute: string) =>
     page.locator(`[data-${attribute}]`).evaluateAll((all, name) => all.map((element) => element.getAttribute(`data-${name}`)!), attribute);
   assert.deepEqual((await marks('instance')).map(Number), onTable);
-  const places = [...(state.sets.includes('storm-of-souls') ? ['event'] : []), 'centerDeck', 'opponentCards', ...(state.mode === 'samael' ? [] : ['opponentDiscard']), 'void', 'deck', 'discard'];
+  const places = [...(state.sets.includes('storm-of-souls') ? ['event'] : []), ...(state.sets.includes('immortal-heroes') ? ['gemPile'] : []), 'centerDeck', 'opponentCards', ...(state.mode === 'samael' ? [] : ['opponentDiscard']), 'void', 'deck', 'discard'];
   assert.deepEqual(await marks('place'), places);
   // The discard pile shows its newest card, and decks never show one.
   const top = page.locator('[data-place=discard] [data-top]').last();
@@ -134,13 +135,19 @@ async function open(browser: Browser, url: string, seed: number, width: number, 
   await page.getByLabel('Seed').fill(String(seed));
   if (mode !== 'samael') await page.getByLabel('Nemesis').check();
   if (mode === 'nemesis-hard') await page.getByLabel('Hard mode').check();
-  for (const { id, name, base } of SETS) {
-    const box = page.getByRole('checkbox', { name });
-    assert.equal(await box.isChecked(), SUGGESTED_SETS.includes(id), `${name} for a first game`);
-    if (!base) await box.setChecked(sets.includes(id));
+  // A mix of sets that is not a choice any more is loaded as a saved game.
+  const isChoice = setsOf(packagesOf(sets)).length === sets.length;
+  for (const one of PACKAGES) {
+    const box = page.getByRole('checkbox', { name: setNames(one.sets) });
+    assert.equal(await box.isChecked(), one.suggested ?? false, `${setNames(one.sets)} for a first game`);
+    if (isChoice) await box.setChecked(packagesOf(sets).includes(one));
   }
   if (mode !== 'samael' && height > 500) await shoot(page, 'new-game');
   await page.getByRole('button', { name: 'Start game' }).click();
+  if (!isChoice) {
+    await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(startSession(seed, mode, 50, sets)));
+    await page.reload();
+  }
   assert.equal((await saved(page)).mode, mode);
   assert.deepEqual((await saved(page)).sets, sets);
   return { page, problems };
@@ -166,8 +173,8 @@ async function playByMouse(browser: Browser, url: string, name: string, seed: nu
     } else if (await page.locator('[data-play-all]').isEnabled()) {
       if (step % 2) await page.locator('.hand .card.live').first().click();
       else await page.locator('[data-play-all]').click();
-    } else if (await page.locator('.strip .card.live').count()) {
-      await page.locator('.strip .card.live').first().click();
+    } else if (await page.locator('.strip .card.live, .hand .gem.live').count()) {
+      await page.locator('.strip .card.live, .hand .gem.live').first().click();
     } else if (await page.locator('.supply .card.live, .row .card.live').count()) {
       const cards = page.locator('.supply .card.live, .row .card.live');
       const costs = await cards.locator('.cost').allTextContents();
@@ -977,10 +984,10 @@ async function cardImages(browser: Browser, url: string) {
 }
 
 /** The first position in an automatic game that passes the test. */
-function findPosition(mode: OpponentMode, matches: (session: Session) => boolean, honorPool = 50, sets: Sets = BASE_SETS): Session {
+function findPosition(mode: OpponentMode, matches: (session: Session) => boolean, honorPool = 50, sets: Sets = BASE_SETS, eventPile = false): Session {
   for (let seed = 0; seed < 500; seed++) {
-    let session = startSession(seed, mode, honorPool, sets);
-    for (const action of playRandomGame(seed, 'saver', undefined, mode, honorPool, sets).actions) {
+    let session = startSession(seed, mode, honorPool, sets, eventPile);
+    for (const action of playRandomGame(seed, 'saver', undefined, mode, honorPool, sets, eventPile).actions) {
       session = perform(session, action);
       if (matches(session)) return session;
     }
@@ -1300,6 +1307,96 @@ async function eventsAndTrophies(browser: Browser, url: string) {
   return 'events and trophies: shown, previewed, used, and every new question answered';
 }
 
+/** Soul Gems, Ongoing Trophies, the Event pile, and what the cards of Immortal Heroes ask. */
+async function soulGems(browser: Browser, url: string) {
+  const { page, problems } = await open(browser, url, 1, 1366, 768, 'off', 'nemesis', true, ALL_SETS);
+  const load = async (session: Session) => {
+    await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(session));
+    await page.reload();
+    await check(page);
+  };
+  const find = (matches: (session: Session) => boolean) => findPosition('nemesis', matches, 100, ALL_SETS, true);
+  const last = async () => (await saved(page)).actions.at(-1)!;
+  const calm = (session: Session) => !current(session).pending && !current(session).result;
+
+  // One flies in from its pile, and is gone once it is used.
+  let play: Action | undefined;
+  const gains = find((session) => {
+    if (!calm(session)) return false;
+    play = legalActions(current(session)).find((action) => action.type === 'playCard' && current(perform(session, action)).gems.length > current(session).gems.length);
+    return play !== undefined;
+  });
+  await load(gains);
+  await page.locator(`[data-instance="${(play as { card: number }).card}"]`).click();
+  assert.equal(await page.locator('.motion .gem-burst').count(), current(await saved(page)).gems.length - current(gains).gems.length, 'light bursts for each new Soul Gem');
+  await still(page);
+  await check(page);
+  const held = find((session) => calm(session) && current(session).gems.length > 1);
+  await load(held);
+  await shoot(page, 'soul-gems');
+  await page.locator('.hand .gem').first().click();
+  assert.deepEqual(await last(), { type: 'useCard', card: current(held).gems[0] });
+  assert(await page.locator('.motion .card.gem').count() > 1, 'it breaks into pieces');
+  await still(page);
+  assert.equal(await page.locator('.motion > *').count(), 0);
+  await check(page);
+
+  // Its number key comes after the cards in the hand. Play all leaves it alone. The end of the turn takes it.
+  const reachable = find((session) => calm(session) && current(session).gems.length === 1 && current(session).hand.length > 0 && current(session).hand.length < 9);
+  await load(reachable);
+  await page.keyboard.press(String(current(reachable).hand.length + 1));
+  assert.deepEqual(await last(), { type: 'useCard', card: current(reachable).gems[0] });
+  await load(reachable);
+  await page.keyboard.press('a');
+  const played = (await saved(page)).actions.slice(reachable.actions.length);
+  assert(played.length > 0 && played.every(({ type }) => type === 'playCard'));
+  await load(reachable);
+  await page.keyboard.press('e');
+  assert.equal(await page.locator('.end-turn.confirming').count(), 1, 'it warns that a Soul Gem is left');
+  await page.keyboard.press('e');
+  assert(await page.locator('.motion .gem-ring').count() > 0, 'an unused one leaves in the same way');
+  await still(page);
+  await check(page);
+
+  // What is asked can be read and answered.
+  const asks: Record<string, (step: NonNullable<ReturnType<typeof current>['pending']>['step']) => boolean> = {
+    wish: (step) => step.do === 'chooseOne' && step.about === 'wish',
+    'soulshaper': (step) => step.do === 'banish' && step.orPlayed !== undefined,
+    'name-a-hero': (step) => step.do === 'nameLifebound',
+    'into-play': (step) => step.do === 'moveAcquired' && step.to === 'play',
+  };
+  for (const [name, matches] of Object.entries(asks)) {
+    const session = find((session) => current(session).pending !== null && matches(current(session).pending!.step));
+    await load(session);
+    const { options } = current(session).pending!;
+    assert.equal(await page.locator(name === 'wish' ? '[data-pick]' : '.card.live').count(), name === 'wish' ? 2 : options.length, name);
+    await shoot(page, `ask-${name}`);
+    await page.locator(name === 'wish' ? '[data-pick]' : '.card.live').first().click();
+    assert.equal((await last()).type, name === 'wish' ? 'pick' : 'choose');
+    await still(page);
+    await check(page);
+  }
+
+  // A new Event replaces another one, which goes back under its own pile.
+  const turns = find((session) => {
+    const before = current(session);
+    if (!calm(session) || before.event === null) return false;
+    return current(perform(session, { type: 'endTurn' })).event !== before.event;
+  });
+  await load(turns);
+  await page.keyboard.press('e');
+  if (await page.locator('.end-turn.confirming').isVisible()) await page.keyboard.press('e');
+  await still(page);
+  await check(page);
+  for (const [width, height] of [[1280, 720], [1366, 650], [1920, 950]] as const) {
+    await page.setViewportSize({ width, height });
+    await check(page);
+  }
+  assert.deepEqual(problems, []);
+  await page.close();
+  return 'Soul Gems: gained, used, and every new question answered';
+}
+
 /** A choice of sets from before 0.4 is replaced once. After that the player's own choice is kept. */
 async function setChoice(browser: Browser, url: string) {
   const page = await browser.newPage();
@@ -1308,20 +1405,38 @@ async function setChoice(browser: Browser, url: string) {
   await page.goto(url);
   const chosen = async () => {
     const all = [];
-    for (const { id, name } of SETS) if (await page.getByRole('checkbox', { name }).isChecked()) all.push(id);
-    return all;
+    for (const one of PACKAGES) if (await page.getByRole('checkbox', { name: setNames(one.sets) }).isChecked()) all.push(one);
+    return setsOf(all);
   };
   await page.evaluate(() => localStorage.setItem('ascension-simulator-sets', '["fourth-edition","return-of-the-fallen"]'));
   await page.reload();
   assert.deepEqual(await chosen(), SUGGESTED_SETS);
-  await page.getByRole('checkbox', { name: 'Storm of Souls' }).check();
-  await page.getByRole('checkbox', { name: 'Eternal' }).uncheck();
-  await page.getByRole('button', { name: 'Start game' }).click();
+  // A choice made in 0.4 turns on the whole package.
+  await page.evaluate(() => localStorage.setItem('ascension-simulator-sets-2', '["fourth-edition","storm-of-souls"]'));
+  await page.reload();
+  assert.deepEqual(await chosen(), ALL_SETS.filter((id) => id !== 'eternal'));
+
+  // At least one is needed. The Event pile belongs to the second package.
+  const start = page.getByRole('button', { name: 'Start game' });
+  const second = page.getByRole('checkbox', { name: 'Storm of Souls' });
+  const pile = page.getByRole('switch', { name: 'Event pile' });
+  assert.equal(await pile.isChecked(), false);
+  await page.getByRole('checkbox', { name: 'Fourth Edition' }).uncheck();
+  await second.uncheck();
+  assert.equal(await pile.count(), 0);
+  assert.equal(await start.isDisabled(), true);
+  await page.getByText('Choose at least one.').waitFor();
+  await second.check();
+  await pile.check();
+  await start.click();
+  const { sets, eventPile } = await saved(page);
+  assert.deepEqual([sets, eventPile], [['storm-of-souls', 'immortal-heroes'], true]);
+  assert.match(await page.locator('.event-strip .badge').innerText(), /^\d+ left$/);
   await page.reload();
   await page.getByRole('button', { name: 'New game' }).click();
-  assert.deepEqual(await chosen(), ['fourth-edition', 'storm-of-souls']);
+  assert.deepEqual([await chosen(), await pile.isChecked()], [sets, true]);
   await page.close();
-  return 'card sets: reset once, then remembered';
+  return 'card sets: older choices carried over, one needed, then remembered';
 }
 
 /** Signing in to the private pictures. A stand-in answers for Supabase. */
@@ -1495,6 +1610,9 @@ try {
     () => playByMouse(browser, url, 'eternal', 44, 1366, 768, 'working', 'nemesis', SUGGESTED_SETS),
     () => playByKeyboard(browser, url, 45, 'nemesis', true, ALL_SETS),
     () => eventsAndTrophies(browser, url),
+    () => soulGems(browser, url),
+    () => playByKeyboard(browser, url, 51, 'samael', true, setsOf([PACKAGES[1]!])),
+    () => playByMouse(browser, url, 'eternal-alone', 52, 1280, 720, 'off', 'nemesis', setsOf([PACKAGES[2]!])),
     () => setChoice(browser, url),
     () => privatePictures(browser, url),
   ].filter((test) => String(test).includes(only));

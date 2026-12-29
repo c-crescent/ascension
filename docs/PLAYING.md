@@ -1,7 +1,7 @@
 # How to play
 
-A solo browser version of *Ascension: Fourth Edition*, with the *Return of the Fallen* and *Storm of Souls*
-expansions and the *Eternal* add-on. You build a deck, defeat Monsters and try to finish with more Honor than your opponent.
+A solo browser version of *Ascension: Fourth Edition*, with the *Return of the Fallen*,
+*Storm of Souls* and *Immortal Heroes* expansions and the *Eternal* add-on. You build a deck, defeat Monsters and try to finish with more Honor than your opponent.
 
 ## Start the game
 
@@ -43,18 +43,19 @@ which one it takes.
 
 ## Choose the card sets
 
-**Fourth Edition** is always in the game. The other sets each have a switch:
+The sets come in three packages, each with a switch. Choose at least one:
 
-| Set | For a first game | What it adds |
+| Package | For a first game | What it has |
 |---|---|---|
-| **Eternal** | On | Up to 63 cards, mostly simple ones |
-| **Return of the Fallen** | Off | 65 cards, with Fates |
-| **Storm of Souls** | Off | 101 cards, with Events and Trophies |
+| **Fourth Edition + Return of the Fallen** | On | 165 cards, some with Fates |
+| **Storm of Souls + Immortal Heroes** | Off | 170 cards, with Events, Trophies and Soul Gems |
+| **Eternal** | On | Up to 77 cards, mostly simple ones |
 
-After that the game remembers your choice. Version 0.4 sets everyone's choice back to these defaults once. A
-saved game always keeps the sets it started with.
+After that the game remembers your choice. If you chose sets in version 0.4, a package is on when any of its sets
+was. A saved game always keeps the sets it started with. Your first deck and the cards that are always available are
+the same with every choice.
 
-Each set makes the Center Deck longer. A card that Eternal shares with another set is not added twice: you get
+Each package makes the Center Deck longer. A card that Eternal shares with another set is not added twice: you get
 Eternal's version of it.
 
 ### Return of the Fallen
@@ -69,7 +70,7 @@ Eternal's version of it.
 
 - **Events:** an Event is a rule that applies until the next Event comes. It never sits in the Center Row. The
   current one shows as a strip above your Runes: hover over it or tap it to see the whole card. Events help only
-  you. There are five in the whole deck, so some games see none.
+  you. There are ten in the whole deck. With every package on, about one short game in six sees none.
 - **Trophy Monsters:** defeat one and it stays in front of you, beside your Constructs. Click it on your turn to
   banish it for its effect, now or later.
 - **The Fanatic:** a fourth card that is always available, at the top left. You can hold one. What its Trophy does
@@ -77,8 +78,18 @@ Eternal's version of it.
 
 Some of its cards have a Fate too.
 
+### Immortal Heroes
+
+- **Soul Gems:** some cards give you the top card of the Soul Gem pile. It has the effect of a Hero. It waits beside the
+  cards in your Hand, with a pink glow: click it to use it. Those you have not used are gone at the end of your turn. A
+  Soul Gem is not a card in your Hand, so Play all leaves it, and you cannot discard or banish it for other effects.
+- **Ongoing Trophies:** they stay in front of you and keep working. Click Akam, the Genie once a turn to use a Wish.
+- **Event pile:** a switch below the package, off at first. All Events then have a pile of their own, and New Event
+  cards in the Center Deck turn them up. With the first package on too, you see about twice as many Events. A label
+  on the Event strip shows how many are left.
+
 Every ruling is listed for [Return of the Fallen](return_of_the_fallen_rules.md),
-[Storm of Souls](storm_of_souls_rules.md) and [Eternal](eternal_rules.md).
+[Storm of Souls](storm_of_souls_rules.md), [Immortal Heroes](immortal_heroes_rules.md) and [Eternal](eternal_rules.md).
 
 ## Other settings
 
@@ -100,7 +111,7 @@ You can do these in any order, as often as you like. Cards you can use have a go
 - **Acquire** a Hero or Construct with Runes. It goes to your Discard Pile, so you draw it later.
 - **Defeat** a Monster with Power to gain its reward.
 - **Mystic, Heavy Infantry and Cultist** are always available, at the top left.
-- **Use a Trophy** by clicking it, if you have one.
+- **Use a Trophy or a Soul Gem** by clicking it, if you have one.
 
 **Play all** plays your whole hand and stops if a card needs a choice.
 
@@ -157,7 +168,7 @@ card without a private picture shows its linked scan, if this copy of the game h
 
 | Key | Action |
 |---|---|
-| 1 – 9 | Play that card from your Hand, or choose it when a card asks. Also picks the first, second, ... button |
+| 1 – 9 | Play that card from your Hand, or choose it when a card asks. Soul Gems come after your cards. Also picks the first, second, ... button |
 | A | Play all |
 | E or Space | End turn. Press again to confirm |
 | R | Undo. Hold for a second to undo the whole turn |

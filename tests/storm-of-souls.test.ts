@@ -426,7 +426,7 @@ describe('Storm of Souls cards', () => {
   it.each(Object.entries(TESTS))('%s', (_id, test) => test());
 });
 
-const EVENTS = CARDS.filter(({ type }) => type === 'event').map(({ id }) => id);
+const EVENTS = CARDS.filter(({ type, set }) => type === 'event' && set === 'storm-of-souls').map(({ id }) => id);
 
 describe.each(EVENTS)('the Event %s', (id) => {
   it('takes over when it is revealed at the start, on your turn and on the opponent\'s turn', () => {

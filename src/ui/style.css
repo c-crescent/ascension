@@ -191,7 +191,15 @@ dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--
 .event-face b { font-size: 17px; }
 /* Only the art of the sideways card: below its type, above its text, without the frame. */
 .event-face .scan { inset: auto; left: -3.2%; top: -85%; width: 106.4%; height: auto; }
+.event-strip { position: relative; }
+/* Half outside, so it never covers the name. */
+.event-strip .badge { top: -7px; right: -12px; bottom: auto; border: 1px solid var(--line); color: var(--ink); }
 .event-strip:hover .event-art { filter: brightness(1.15); }
+/* What motion.tsx shows for Soul Gems. */
+.gem-ring, .gem-burst, .gem-spark { position: absolute; }
+.gem-ring { border: 3px solid color-mix(in srgb, var(--tint) 55%, white); border-radius: 12px; box-shadow: 0 0 26px 6px var(--tint), inset 0 0 18px var(--tint); }
+.gem-burst { border-radius: 50%; background: radial-gradient(closest-side, #fffc, color-mix(in srgb, var(--tint) 70%, transparent) 35%, transparent), repeating-conic-gradient(color-mix(in srgb, var(--tint) 60%, white) 0deg 4deg, transparent 8deg 30deg); mask: radial-gradient(closest-side, #000 40%, transparent); }
+.gem-spark { background: linear-gradient(135deg, white, var(--tint)); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 /* What motion.tsx shows for Events, in the layer above the table. */
 .event-shown, .event-glow, .event-burst, .event-light, .event-ring, .event-spark, .event-old { position: absolute; }
 .event-shown { display: grid; align-content: center; justify-items: center; gap: 10px; padding: 24px; overflow: hidden; border: 3px solid var(--tint); border-radius: 14px; background: linear-gradient(150deg, color-mix(in srgb, var(--tint) 40%, transparent), transparent 70%), var(--surface); text-align: center; font-size: 18px; }
@@ -213,6 +221,7 @@ dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--
 .void { --tint: #a77be8; }
 .monster { --tint: #e0584a; }
 .event { --tint: #e08a3a; }
+.gem { --tint: #e36bd0; }
 
 .card { position: relative; flex: none; width: var(--card); aspect-ratio: 590 / 830; padding: 0; border: 0; border-radius: 8px; background: none; text-align: left; cursor: default; -webkit-touch-callout: none; user-select: none; touch-action: manipulation; }
 /* Card text, sized from the card's own width (cqw), so it fits at any size. */
@@ -283,6 +292,14 @@ dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--
 /* Cards shrink, keeping their shape, when there is not enough room. */
 .hand { gap: 0; align-items: flex-start; }
 .hand .card { flex: 0 1 auto; min-width: 0; margin-right: 8px; }
+/* Soul Gems follow the cards in the hand. They are gone at the end of the turn, so they stand out. */
+.hand .gem { box-shadow: 0 0 10px 1px var(--tint); }
+.hand .gem.live { box-shadow: 0 0 0 2px var(--gold), 0 0 12px 4px var(--tint); }
+.hand .gem.live:hover { box-shadow: 0 0 0 3px var(--gold), 0 0 20px 6px var(--tint); }
+.hand :not(.gem) + .gem { margin-left: 14px; }
+.card.flying.gem { box-shadow: 0 0 16px 4px var(--tint); }
+:is(.hand, .motion) .gem > .face { background: linear-gradient(170deg, color-mix(in srgb, var(--tint) 24%, transparent), transparent 60%), var(--surface); }
+.gem > .badge { background: #6b1f60; }
 /* Constructs and played cards keep their size and scroll. The padding leaves room for a card's glow. */
 .strip { position: relative; flex: 0 1 auto; min-width: calc(var(--least) * (var(--crop) + 8px)); margin: -5px; }
 .trophies { margin-right: auto; }

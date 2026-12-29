@@ -21,6 +21,7 @@ type Row = Record<(typeof COLUMNS)[number], string>;
 const FIXED_PILES: Readonly<Record<string, Pile>> = {
   starter: 'starter',
   'always available': 'always',
+  'event pile': 'newEvent',
 };
 
 export function cardId(name: string): string {
@@ -60,20 +61,22 @@ function parseRow(row: Row): Omit<CardDef, 'set'> {
   if (row.Name === '') throw new Error('Name is blank');
   if (row['Card Text'] === '') throw new Error('Card Text is blank');
 
-  const id = cardId(row.Name);
+  // A Soul Gem has the name of a Hero, but it is another card.
+  const isGem = row.Type === 'Soul Gem';
+  const id = (isGem ? 'gem-' : '') + cardId(row.Name);
   const trophy = row.Type === 'Monster (Trophy)';
   const type = trophy ? 'monster' : oneOf(row, 'Type', CARD_TYPES);
   const isEvent = type === 'event';
   const isMonster = type === 'monster';
-  const pile = FIXED_PILES[row['Copies in Center Deck']] ?? 'center';
+  const pile = isGem ? 'gems' : (FIXED_PILES[row['Copies in Center Deck']] ?? 'center');
   const isStarter = pile === 'starter';
 
   // Blank is only correct where the card really has no such value.
   if (isStarter && (row.Cost !== '' || row['Cost Type'] !== '')) {
     throw new Error('starter cards cannot have a cost');
   }
-  if (isEvent && (row.Cost !== '' || row['Cost Type'] !== '' || row['Honor Value'] !== '')) {
-    throw new Error('Events cannot have a cost or an Honor Value');
+  if ((isEvent || isGem) && (row.Cost !== '' || row['Cost Type'] !== '' || row['Honor Value'] !== '')) {
+    throw new Error('Events and Soul Gems cannot have a cost or an Honor Value');
   }
   if ((isMonster || isStarter) && row['Honor Value'] !== '') {
     throw new Error('Monsters and starter cards cannot have an Honor Value');
@@ -83,7 +86,7 @@ function parseRow(row: Row): Omit<CardDef, 'set'> {
   }
 
   const copies =
-    pile === 'center' ? wholeNumber(row, 'Copies in Center Deck') : FIXED_QUANTITIES[id];
+    pile === 'center' || isGem ? wholeNumber(row, 'Copies in Center Deck') : FIXED_QUANTITIES[id];
   if (copies === undefined) throw new Error(`no fixed quantity for ${pile} card "${id}"`);
   if (copies === 0) throw new Error('a card needs at least one copy');
 
@@ -93,8 +96,8 @@ function parseRow(row: Row): Omit<CardDef, 'set'> {
     type,
     ...(trophy && { trophy }),
     faction: row.Faction === '' ? null : oneOf(row, 'Faction', FACTIONS),
-    cost: isStarter || isEvent ? null : parseCost(row),
-    honor: isMonster || isStarter || isEvent ? 0 : wholeNumber(row, 'Honor Value'),
+    cost: isStarter || isEvent || isGem ? null : parseCost(row),
+    honor: isMonster || isStarter || isEvent || isGem ? 0 : wholeNumber(row, 'Honor Value'),
     rewardHonor: isMonster ? wholeNumber(row, 'Monster Honor Reward') : null,
     pile,
     copies,
@@ -143,7 +146,7 @@ export function parseSets(csv: string, sets: readonly CardSet[]): CardDef[] {
   const owners = new Map<string, SetId>();
   return sets.flatMap(({ id: set, name, base, reprints }) =>
     parseCards(csv, name)
-      .filter(({ id, pile }) => base || pile === 'center' || (pile === 'always' && !basic.has(id)))
+      .filter(({ id, pile }) => base || !['starter', 'always'].includes(pile) || (pile === 'always' && !basic.has(id)))
       .map(({ id, ...card }) => {
         if (base && card.pile !== 'center') basic.add(id);
         const owner = owners.get(id);

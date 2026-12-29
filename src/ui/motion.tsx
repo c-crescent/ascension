@@ -50,12 +50,14 @@ export function setSpeed(next: Speed): void {
  */
 const TIMING: Record<Stage, { time: number; gap: number; lead: number }> = {
   play: { time: 220, gap: 40, lead: 120 },
+  gemLeave: { time: 820, gap: 90, lead: 260 },
   acquire: { time: 320, gap: 60, lead: 120 },
   defeat: { time: 420, gap: 60, lead: 220 },
   banish: { time: 440, gap: 60, lead: 220 },
   discard: { time: 260, gap: 25, lead: 130 },
   reshuffle: { time: 220, gap: 45, lead: 170 },
   draw: { time: 280, gap: 70, lead: 0 },
+  gemArrive: { time: 1150, gap: 170, lead: 500 },
   consume: { time: 650, gap: 180, lead: 480 },
   lose: { time: 320, gap: 60, lead: 200 },
   slide: { time: 280, gap: 0, lead: 130 },
@@ -79,6 +81,8 @@ const EFFECT_TIME = 1100;
 const EFFECT_AFTER = 160;
 const EFFECT_GAP = 350;
 const SPARKS = 5;
+/** A Soul Gem breaks into this many pieces when it leaves. */
+const SHARDS = 9;
 const SMOOTH = 'cubic-bezier(0.3, 0, 0.25, 1)';
 
 const PURPLE = 'sepia(0.8) hue-rotate(215deg) saturate(3)';
@@ -198,7 +202,7 @@ function schedule(moves: readonly CardMove[], from: number): { starts: number[];
     const { gap, lead } = TIMING[stage];
     const isShuffle = stage === 'reshuffle' || stage === 'recycle';
     // New cards stay out of sight until the table has settled.
-    if (stage === 'draw' || stage === 'refill' || stage === 'event') clock = Math.max(clock, quiet);
+    if (stage === 'draw' || stage === 'gemArrive' || stage === 'refill' || stage === 'event') clock = Math.max(clock, quiet);
     let count = 0;
     moves.forEach((move, index) => {
       if (move.stage !== stage) return;
@@ -322,10 +326,10 @@ export function prepareMotion(
     };
 
     /** The old Event stays in its place until the new one lands on it. */
-    const pushOut = (event: CardId, box: Box, start: number) => {
+    const pushOut = (event: CardId, box: Box, start: number, to: Place) => {
       const old = eventBox(after, event, 'event-art event-old', box);
       if (oldFace) old.append(oldFace);
-      const target = findPile('void');
+      const target = findPile(to);
       const end = target ? offset(pileBox(target), box) : { x: 0, y: 0, scale: 0.2 };
       const { time } = TIMING.event;
       const options = { duration: scaled(time), delay: scaled(start), easing: 'linear', fill: 'both' as const };
@@ -350,6 +354,97 @@ export function prepareMotion(
       play(element, frames, options, () => delete element.dataset.moving);
     };
 
+    /** Adds a piece of light in the colour of the Soul Gems for a while. */
+    const gemLight = (name: string, box: Box, frames: Keyframe[], start: number, time: number) => {
+      const element = document.createElement('div');
+      element.className = `${name} gem`;
+      layer.append(place(element, box));
+      play(element, frames, { duration: scaled(time), delay: scaled(start), easing: 'ease-out', fill: 'both' }, () => element.remove());
+    };
+    const gemRing = (box: Box, start: number) =>
+      gemLight('gem-ring', box, [{ opacity: 0, transform: 'none' }, { opacity: 1, transform: 'scale(1.04)', offset: 0.2 }, { opacity: 0, transform: 'scale(1.35)' }], start, 520);
+    const gemSparks = (box: Box, start: number, count: number) => {
+      const size = 13;
+      const middle = { left: box.left + box.width / 2 - size / 2, top: box.top + box.height / 2 - size / 2, width: size, height: size };
+      for (let spark = 0; spark < count; spark++) {
+        const angle = (spark / count) * 2 * Math.PI + 0.3;
+        const far = box.width * (0.75 + 0.3 * (spark % 3));
+        const [x, y] = [Math.cos(angle) * far, Math.sin(angle) * far];
+        gemLight('gem-spark', middle, [
+          { opacity: 1, transform: 'scale(0.4)' },
+          { opacity: 1, transform: `translate(${x * 0.8}px, ${y * 0.8}px) scale(1.2) rotate(90deg)`, offset: 0.55 },
+          { opacity: 0, transform: `translate(${x}px, ${y + 24}px) scale(0.2) rotate(200deg)` },
+        ], start, 560);
+      }
+    };
+    /** A Soul Gem rises from its pile face down, turns over in a burst of light, and settles beside the hand. */
+    const gemArrives = (card: CardId, start: number) => {
+      const element = find(card);
+      const pile = findPile('gemPile');
+      if (!element || !pile) return;
+      const { time } = TIMING.gemArrive;
+      const box = seenBox(element);
+      const first = offset(pileBox(pile), box);
+      const high = { x: 0, y: -box.height * 0.45, scale: 1.18 };
+      const lifted = { ...box, left: box.left - box.width * 0.4, top: box.top + high.y + box.height / 2 - box.width * 0.9, width: box.width * 1.8, height: box.width * 1.8 };
+      gemLight('gem-burst', lifted, [
+        { opacity: 0, transform: 'scale(0.3)' },
+        { opacity: 1, transform: 'scale(1.1) rotate(20deg)', offset: 0.3 },
+        { opacity: 0, transform: 'scale(1.35) rotate(50deg)' },
+      ], start + time * 0.4, time * 0.55);
+      fly(cardBack(box), [
+        { transform: at(first), opacity: 0 },
+        { transform: at(first), opacity: 1, offset: 0.02 },
+        { transform: at(high, -90), opacity: 1, offset: 0.45 },
+        { transform: at(high, -90), opacity: 0, offset: 0.45 },
+        { transform: at(high, -90), opacity: 0 },
+      ], 'gemArrive', start);
+      // Its own place is still empty then, so a copy above the table does the turn.
+      fly(copyOf(element, box), [
+        { transform: at(high, 90), opacity: 0 },
+        { transform: at(high, 90), opacity: 0, offset: 0.45 },
+        { transform: at(high, 90), opacity: 1, filter: 'brightness(2.2)', offset: 0.45 },
+        { transform: at({ ...high, scale: 1.26 }), opacity: 1, filter: 'brightness(1.4)', offset: 0.6 },
+        { transform: at(high), opacity: 1, filter: 'none', offset: 0.75 },
+        { transform: at(HOME), opacity: 1, filter: 'none' },
+      ], 'gemArrive', start);
+      moveReal(element, [{ opacity: 0 }, { opacity: 0 }], 'gemArrive', start);
+      gemSparks({ ...box, top: box.top + high.y }, start + time * 0.45, 10);
+      gemRing(box, start + time * 0.93);
+    };
+    /** Used or not, a Soul Gem lights up and breaks into pieces that drift away. */
+    const gemLeaves = (card: CardId, start: number) => {
+      const old = seen.get(card);
+      if (!old) return;
+      const { time } = TIMING.gemLeave;
+      const { box } = old;
+      const breaks = 0.34;
+      const up = 'translateY(-16px) scale(1.07)';
+      fly(copyOf(old.element, box), [
+        { transform: 'none', filter: 'none', opacity: 1 },
+        { transform: up, filter: 'brightness(2.4) saturate(1.4)', opacity: 1, offset: breaks },
+        { transform: up, opacity: 0, offset: breaks },
+        { transform: up, opacity: 0 },
+      ], 'gemLeave', start);
+      // Slices around the middle, each cut from its own copy of the card.
+      const corner = (turn: number) => `${50 + 110 * Math.cos(turn)}% ${50 + 110 * Math.sin(turn)}%`;
+      for (let shard = 0; shard < SHARDS; shard++) {
+        const [from, to] = [shard, shard + 1].map((step) => (step / SHARDS) * 2 * Math.PI) as [number, number];
+        const middle = (from + to) / 2;
+        const far = box.width * (0.45 + 0.2 * (shard % 3));
+        const piece = copyOf(old.element, box);
+        piece.style.clipPath = `polygon(50% 50%, ${corner(from)}, ${corner(to)})`;
+        fly(piece, [
+          { transform: up, opacity: 0 },
+          { transform: up, opacity: 0, offset: breaks },
+          { transform: up, opacity: 1, filter: 'brightness(2.2)', offset: breaks },
+          { transform: `translate(${Math.cos(middle) * far}px, ${Math.sin(middle) * far - 40}px) rotate(${shard % 2 ? 50 : -50}deg) scale(0.45)`, opacity: 0, filter: 'brightness(1.4)' },
+        ], 'gemLeave', start);
+      }
+      gemRing(box, start + time * (breaks - 0.05));
+      gemSparks(box, start + time * breaks, 8);
+    };
+
     // Measured before anything moves. The first Event brings a new strip.
     const strip = root.querySelector<HTMLElement>('.event-strip');
     const stripBox = strip?.getBoundingClientRect();
@@ -367,9 +462,10 @@ export function prepareMotion(
       const { card, stage, from, to } = move;
       const start = starts[index]!;
       if (stage === 'event') {
-        if (stripBox) (to === 'event' ? showEvent : pushOut)(card, stripBox, start);
+        if (stripBox) (to === 'event' ? showEvent : pushOut)(card, stripBox, start, to);
         return;
       }
+      if (stage === 'gemArrive' || stage === 'gemLeave') return (stage === 'gemArrive' ? gemArrives : gemLeaves)(card, start);
       const landsAt = start + TIMING[stage].time * 0.9;
       // A discard pile shows its newest card only once that card has landed.
       const top = root.querySelector<HTMLElement>(`[data-place="${to}"] [data-top="${card}"]`);
