@@ -12,7 +12,8 @@ lets the owner read that bucket covers its folders too.
 - MP3 works in every browser. M4A, WAV and OGG are read too, but not everywhere.
 - `draw-2.mp3` is another version of `draw.mp3`. They take turns. A name may have up to nine versions.
 - To replace a sound, upload it under the same name. Devices fetch it again at the next visit.
-- A moment without a file is silent.
+- A moment without a file is silent. The owner chose to leave out `win`, `lose` and `extra-turn`, to match the Steam game.
+  Uploading one of them is enough to hear it.
 - The files should be equally loud, and start without a pause. `SOFTER` in `src/ui/sounds.ts` holds some of them back.
 
 ## Names
