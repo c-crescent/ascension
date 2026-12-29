@@ -1,3 +1,4 @@
+import { capital, opponentName } from '../names.ts';
 import type { CardId, GameResult, GameState, Side } from './state.ts';
 import { definition } from './state.ts';
 
@@ -5,6 +6,9 @@ export type LogEvent =
   | { type: 'turn' }
   | { type: 'play' | 'use' | 'acquire' | 'defeat'; side: Side; card: CardId }
   | { type: 'banish' | 'discard' | 'copy' | 'toHand'; card: CardId }
+  /** What the Nemesis does: discard from the row, reveal the trigger, make the player lose cards. */
+  | { type: 'nemesisDiscard' | 'trigger' | 'lose'; card: CardId }
+  | { type: 'steal'; amount: number }
   | { type: 'extraTurn' }
   | { type: 'honor'; side: Side; amount: number }
   | { type: 'draw'; amount: number }
@@ -17,7 +21,8 @@ export function addLog(state: GameState, event: LogEvent): void {
 }
 
 export function describeLog(state: GameState, entry: LogEntry): string {
-  const who = (side: Side) => (side === 'player' ? 'You' : 'Samael');
+  const opponent = opponentName(state.mode);
+  const who = (side: Side) => (side === 'player' ? 'You' : capital(opponent));
   const name = (card: CardId) => definition(state, card).name;
   switch (entry.type) {
     case 'turn':
@@ -38,6 +43,14 @@ export function describeLog(state: GameState, entry: LogEntry): string {
       return `You copied ${name(entry.card)}`;
     case 'toHand':
       return `You put ${name(entry.card)} into your hand`;
+    case 'nemesisDiscard':
+      return `${capital(opponent)} discarded ${name(entry.card)}`;
+    case 'trigger':
+      return `Trigger: ${name(entry.card)}`;
+    case 'lose':
+      return `You lost ${name(entry.card)} to your discard pile`;
+    case 'steal':
+      return `${capital(opponent)} stole ${entry.amount} Honor from you`;
     case 'extraTurn':
       return 'You take an extra turn';
     case 'honor':
@@ -47,8 +60,8 @@ export function describeLog(state: GameState, entry: LogEntry): string {
     case 'reshuffle':
       return `The ${entry.what} was reshuffled`;
     case 'end':
-      return `Game over: you ${entry.result.player}, Samael ${entry.result.opponent}. ${
-        entry.result.winner === 'player' ? 'You win!' : 'Samael wins.'
+      return `Game over: you ${entry.result.player}, ${opponent} ${entry.result.opponent}. ${
+        entry.result.winner === 'player' ? 'You win!' : `${capital(opponent)} wins.`
       }`;
   }
 }

@@ -1,10 +1,11 @@
 # Handoff: browser-based Ascension simulator
 
-Status: steps 1 to 5 of the build order are done. A full Samael game can be played in the
-browser with card scans. Nemesis mode is step 6, next.
+Status: every step of the build order is done. Full games against Samael, Nemesis and Nemesis in
+hard mode can be played in the browser with card scans.
 
 Run from the repo root (all paths here are relative to it): `npm install`, then `npm run dev`, `npm test`, `npm run typecheck` or
-`npm run build`. `npm run play-game -- 7` plays seed 7 with a simple automatic player and prints the log.
+`npm run build`. `npm run play-game -- 7` plays seed 7 with a simple automatic player and prints the log;
+add `nemesis` or `nemesis-hard` for another opponent.
 `npm run test:browser` plays whole games in a real browser; it needs Chromium, installed with
 `npx playwright-core install chromium`. It uses stand-in pictures and never contacts the image site.
 `npm run check-images` checks the 53 real image links; run it by hand only.
@@ -125,7 +126,9 @@ Where the variant is silent:
   **[default]**. With fewer than 2 cards in hand, discard what is there **[default]**.
 - Empty center deck: shuffle the Nemesis discard pile into a new deck. If that is empty too,
   use the Void **[default]**.
-- Hard mode with under 5 Honor tokens: steal what the player has **[default]**.
+- Hard mode with 1 to 4 Honor tokens: steal what the player has. With none, take 5 from the pool
+  as in normal mode (both confirmed by the project owner).
+- Identical cards tied: take the rightmost copy without asking (confirmed by the project owner).
 - "Unbanishable" does not protect Avatar of the Fallen from step 1, which is a discard, not a
   banish **[default]**.
 - Hedron Link Device does not change the trigger's faction **[default]**.
@@ -133,6 +136,10 @@ Where the variant is silent:
 The author tested this with other sets, not Fourth Edition. Here 21 of the 100 center deck
 cards are Constructs, so expect the player to lose all their Constructs on about one Nemesis
 turn in five. That is how the variant works, not a bug.
+
+For a rough idea of difficulty, the automatic player from `scripts/random-player.ts` ("saver")
+won 14.7% of 3,000 games against Samael, 23.3% against Nemesis and 20.0% in hard mode. It plays
+badly and does not protect its Constructs, so this says little about a skilled player.
 
 ## Card pool
 
@@ -228,7 +235,7 @@ How the interface works (`src/ui/`, Preact):
 4. **Done.** UI: center row, always-available piles, hand, played cards, Constructs, resources,
    Honor for both sides, the opponent's next two cards, log, and decision prompts. Use text cards.
 5. **Done.** Hotlinked images with the text fallback.
-6. Nemesis mode: opponent turn, hard mode switch, mode choice on the start screen, and a
+6. **Done.** Nemesis mode: opponent turn, hard mode switch, mode choice on the start screen, and a
    clear display of the trigger card and what it did.
 
 Finish and test each step before starting the next.

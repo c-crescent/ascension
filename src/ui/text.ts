@@ -2,9 +2,9 @@ import type { CardDef } from '../data/types.ts';
 import type { GameState } from '../engine/state.ts';
 import { definition } from '../engine/state.ts';
 import type { PendingChoice } from '../engine/steps.ts';
+import { capital, opponentName } from '../names.ts';
 
 export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
-export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export function typeLine(card: CardDef): string {
   return [card.faction, card.type].filter((part) => part !== null).map(capital).join(' ');
@@ -48,26 +48,43 @@ export function describePrompt(state: GameState, { step, optional }: PendingChoi
         text: `Rocket Courier: put ${definition(state, step.card).name} into your hand?`,
         skip: 'Leave it in the discard pile',
       };
+    case 'breakTie':
+      return { text: 'These cards are tied. Choose which one the Nemesis takes.', skip };
     default:
       throw new Error(`Step ${step.do} has no prompt`);
   }
 }
 
+const list = (names: readonly string[]) =>
+  names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+
 /** What the opponent did just before this position, or null if nothing. */
 export function opponentSummary(state: GameState): string | null {
   const turn = state.result === null ? state.turn - 1 : state.turn;
-  const names = { acquire: [] as string[], defeat: [] as string[] };
+  const names = { acquire: [], defeat: [], nemesisDiscard: [], lose: [] } as Record<string, string[]>;
+  let trigger: CardDef | null = null;
   let honor = 0;
+  let stolen = 0;
   for (const entry of state.log) {
-    if (entry.turn !== turn || !('side' in entry) || entry.side !== 'opponent') continue;
+    if (entry.turn !== turn || ('side' in entry && entry.side === 'player')) continue;
     if (entry.type === 'honor') honor += entry.amount;
-    else if (entry.type === 'acquire' || entry.type === 'defeat') {
-      names[entry.type].push(definition(state, entry.card).name);
-    }
+    else if (entry.type === 'steal') stolen += entry.amount;
+    else if (entry.type === 'trigger') trigger = definition(state, entry.card);
+    else if ('card' in entry) names[entry.type]?.push(definition(state, entry.card).name);
   }
-  const parts: string[] = [];
-  if (names.acquire.length > 0) parts.push(`acquired ${names.acquire.join(' and ')}`);
-  if (names.defeat.length > 0) parts.push(`defeated ${names.defeat.join(' and ')}`);
-  if (parts.length === 0) return null;
-  return `Samael ${parts.join(' and ')}${honor > 0 ? `, gaining ${honor} Honor` : ''}.`;
+
+  const actions: string[] = [];
+  if (names.acquire!.length > 0) actions.push(`acquired ${list(names.acquire!)}`);
+  if (names.defeat!.length > 0) actions.push(`defeated ${list(names.defeat!)}`);
+  if (stolen > 0) actions.push(`stole ${stolen} Honor from you`);
+  const gained = honor === 0 ? '' : actions.length > 0 ? `, gaining ${honor} Honor` : `gained ${honor} Honor`;
+  const main = actions.join(' and ') + gained;
+
+  const opponent = capital(opponentName(state.mode));
+  if (trigger === null) return main === '' ? null : `${opponent} ${main}.`;
+  const lost = names.lose!.length > 0 ? ` You lost ${list(names.lose!)}.` : '';
+  return (
+    `${opponent} discarded ${list(names.nemesisDiscard!)}. ` +
+    `Trigger: ${trigger.name} (${typeLine(trigger)}). It ${main}.${lost}`
+  );
 }

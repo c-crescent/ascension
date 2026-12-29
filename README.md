@@ -15,7 +15,7 @@ Card data for the *Ascension* deckbuilding game: 1,188 card entries across 26 se
 
 ## Simulator
 
-A browser game for solo play against Samael, using the Fourth Edition cards. Card pictures load from the Ascension Game Database; a switch in the game turns them off. To play:
+A browser game for solo play against Samael (official solo rules) or the Nemesis ([fan-made variant by mo7189](docs/SIMULATOR_HANDOFF.md#nemesis-mode), with a hard mode), using the Fourth Edition cards. Card pictures load from the Ascension Game Database; a switch in the game turns them off. To play:
 
 ```
 npm install

@@ -2,6 +2,8 @@ import { EFFECTS } from '../cards/effects.ts';
 import type { CardType } from '../data/types.ts';
 import { addLog } from './log.ts';
 import { acquireCard, banishCard, buyable, defeatCard } from './moves.ts';
+import { OPPONENTS, opponentTakes } from './opponents.ts';
+import { finishIfPoolEmpty } from './score.ts';
 import type { CardId, GameState } from './state.ts';
 import { definition } from './state.ts';
 import { drawCards, gainHonor, removeFrom } from './zones.ts';
@@ -26,7 +28,11 @@ export type Step =
       optional: boolean;
     }
   | { do: 'copyHero'; source: CardId }
-  | { do: 'acquiredToHand'; card: CardId; rocketCourier: CardId };
+  | { do: 'acquiredToHand'; card: CardId; rocketCourier: CardId }
+  /** The rest of ending a turn. The Nemesis can stop in between to have a tie broken. */
+  | { do: 'opponentTurn' }
+  | { do: 'breakTie'; cards: readonly CardId[] }
+  | { do: 'startTurn' };
 
 export interface PendingChoice {
   step: Step;
@@ -66,6 +72,8 @@ function optionsFor(state: GameState, step: Step): CardId[] | null {
       return state.played.filter((card) => definition(state, card).id !== 'two-fold-askara');
     case 'acquiredToHand':
       return [step.card];
+    case 'breakTie':
+      return [...step.cards];
     default:
       return null;
   }
@@ -93,6 +101,14 @@ function runStep(state: GameState, step: Step): void {
     case 'extraTurn':
       banishCard(state, step.banish);
       state.extraTurns++;
+      break;
+    case 'opponentTurn':
+      OPPONENTS[state.mode].takeTurn(state);
+      break;
+    case 'startTurn':
+      if (finishIfPoolEmpty(state)) break;
+      state.turn++;
+      addLog(state, { type: 'turn' });
       break;
     default:
       throw new Error(`Step ${step.do} needs a choice`);
@@ -125,6 +141,9 @@ function runChosen(state: GameState, step: Step, card: CardId): void {
       state.hand.push(card);
       state.used.push(`${step.rocketCourier}:trigger`);
       addLog(state, { type: 'toHand', card });
+      break;
+    case 'breakTie':
+      opponentTakes(state, card);
       break;
     default:
       throw new Error(`Step ${step.do} takes no choice`);

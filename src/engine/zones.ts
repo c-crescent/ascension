@@ -29,12 +29,17 @@ export function drawCards(state: GameState, count: number): void {
 }
 
 function drawFromCenter(state: GameState): CardId | undefined {
-  if (state.centerDeck.length === 0 && state.void.length > 0) {
+  if (state.centerDeck.length === 0 && state.opponentDiscard.length > 0) {
+    state.centerDeck = state.opponentDiscard;
+    state.opponentDiscard = [];
+  } else if (state.centerDeck.length === 0 && state.void.length > 0) {
     state.centerDeck = state.void;
     state.void = [];
-    shuffle(state, state.centerDeck);
-    addLog(state, { type: 'reshuffle', what: 'center deck' });
+  } else {
+    return state.centerDeck.pop();
   }
+  shuffle(state, state.centerDeck);
+  addLog(state, { type: 'reshuffle', what: 'center deck' });
   return state.centerDeck.pop();
 }
 

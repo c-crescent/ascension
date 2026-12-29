@@ -38,6 +38,11 @@ button:disabled { opacity: 0.5; cursor: default; }
 .new-game { display: grid; gap: 12px; }
 .new-game h2 { font-size: 18px; color: var(--ink); }
 .new-game label { display: grid; gap: 4px; }
+.new-game fieldset { margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; display: grid; gap: 10px; }
+.new-game .option { grid-template-columns: auto 1fr; gap: 10px; align-items: start; cursor: pointer; }
+.option small { display: block; color: var(--soft); }
+.option input { margin-top: 3px; }
+.option.hard { margin-left: 24px; }
 
 .game {
   display: grid;

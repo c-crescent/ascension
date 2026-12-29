@@ -50,6 +50,15 @@ describe('sessions', () => {
   });
 });
 
+it.each(['nemesis', 'nemesis-hard'] as const)('saves and undoes a %s game', (mode) => {
+  const game = playRandomGame(9, 'saver', undefined, mode);
+  const session = game.actions.reduce(perform, startSession(9, mode));
+  expect(deserialize(serialize(session))).toEqual(session);
+  let undone = session;
+  while (undone.actions.length > 0) undone = undo(undone);
+  expect(undone).toEqual(startSession(9, mode));
+});
+
 describe('play all', () => {
   const from = (state: ReturnType<typeof arrange>): Session => ({ seed: 1, mode: 'samael', actions: [], states: [state] });
 

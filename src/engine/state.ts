@@ -6,7 +6,7 @@ import type { PendingChoice, Step } from './steps.ts';
 /** One physical card. An index into GameState.cards. */
 export type CardId = number;
 export type Side = 'player' | 'opponent';
-export type OpponentMode = 'samael';
+export type OpponentMode = 'samael' | 'nemesis' | 'nemesis-hard';
 
 export const ROW_SIZE = 6;
 export const HAND_SIZE = 5;
@@ -56,6 +56,8 @@ export interface GameState {
 
   /** Heroes and Constructs the opponent took. */
   opponentCards: CardId[];
+  /** Center row cards the Nemesis discarded. Always empty against Samael. */
+  opponentDiscard: CardId[];
   honorPool: number;
   honorTokens: Record<Side, number>;
 
@@ -94,6 +96,7 @@ export function cloneState(state: GameState): GameState {
     used: [...state.used],
     steps: [...state.steps],
     opponentCards: [...state.opponentCards],
+    opponentDiscard: [...state.opponentDiscard],
     honorTokens: { ...state.honorTokens },
     log: [...state.log],
   };

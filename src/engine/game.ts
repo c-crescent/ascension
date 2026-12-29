@@ -10,9 +10,9 @@ import {
   runePrice,
   spendableRunes,
 } from './moves.ts';
-import { OPPONENTS } from './opponents.ts';
 import { shuffle } from './rng.ts';
-import type { CardId, GameResult, GameState, OpponentMode, Side } from './state.ts';
+import { finishIfPoolEmpty } from './score.ts';
+import type { CardId, GameState, OpponentMode } from './state.ts';
 import { cloneState, definition, HAND_SIZE, HONOR_POOL } from './state.ts';
 import { choose, runSteps } from './steps.ts';
 import { drawCards, refillRow, removeFrom } from './zones.ts';
@@ -62,6 +62,7 @@ export function newGame(seed: number, mode: OpponentMode = 'samael'): GameState 
     steps: [],
     pending: null,
     opponentCards: [],
+    opponentDiscard: [],
     honorPool: HONOR_POOL,
     honorTokens: { player: 0, opponent: 0 },
     result: null,
@@ -178,32 +179,6 @@ function buy(state: GameState, card: CardId): void {
   acquireCard(state, card, 'discard');
 }
 
-export function score(state: GameState, side: Side): number {
-  const owned =
-    side === 'opponent'
-      ? state.opponentCards
-      : [state.deck, state.hand, state.played, state.constructs, state.discard].flat();
-  return owned.reduce(
-    (total, card) => total + definition(state, card).honor,
-    state.honorTokens[side],
-  );
-}
-
-/** Ends the game if the pool is empty. The player needs more Honor, so a tie is a loss. */
-function finishIfPoolEmpty(state: GameState): boolean {
-  if (state.honorPool > 0) return false;
-  const player = score(state, 'player');
-  const opponent = score(state, 'opponent');
-  const result: GameResult = {
-    player,
-    opponent,
-    winner: player > opponent ? 'player' : 'opponent',
-  };
-  state.result = result;
-  addLog(state, { type: 'end', result });
-  return true;
-}
-
 function endTurn(state: GameState): void {
   state.discard.push(...state.played, ...state.hand);
   state.played = [];
@@ -222,11 +197,9 @@ function endTurn(state: GameState): void {
     state.extraTurns--;
     addLog(state, { type: 'extraTurn' });
   } else {
-    OPPONENTS[state.mode].takeTurn(state);
-    if (finishIfPoolEmpty(state)) return;
+    state.steps.push({ do: 'opponentTurn' });
   }
-  state.turn++;
-  addLog(state, { type: 'turn' });
+  state.steps.push({ do: 'startTurn' });
 }
 
 /** Returns the state after an action. The given state is not changed. */

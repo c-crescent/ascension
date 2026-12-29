@@ -3,7 +3,7 @@ import type { Style } from '../scripts/random-player.ts';
 import { playRandomGame } from '../scripts/random-player.ts';
 import { CARDS } from '../src/data/cards.generated.ts';
 import { applyAction, newGame } from '../src/engine/game.ts';
-import type { GameState } from '../src/engine/state.ts';
+import type { GameState, OpponentMode } from '../src/engine/state.ts';
 import { definition } from '../src/engine/state.ts';
 import { allCards } from './helpers.ts';
 
@@ -21,13 +21,13 @@ function problem(state: GameState): string | null {
   if (state.pending === null && state.steps.length > 0) return 'an effect was left unfinished';
   if (state.pending?.options.length === 0) return 'a choice has no options';
   if (state.row.length !== 6) return 'the row does not have 6 slots';
-  if (state.row.includes(null) && state.centerDeck.length + state.void.length > 0) return 'the row was not refilled';
-  const center = [...state.centerDeck, ...state.void, ...state.row.filter((card) => card !== null)];
+  if (state.row.includes(null) && state.centerDeck.length + state.void.length + state.opponentDiscard.length > 0) return 'the row was not refilled';
+  const center = [...state.centerDeck, ...state.void, ...state.opponentDiscard, ...state.row.filter((card) => card !== null)];
   if (center.some((card) => definition(state, card).pile !== 'center')) return 'a wrong card is in the center';
   return null;
 }
 
-it('plays 1,000 random games without breaking a rule', () => {
+it.each<OpponentMode>(['samael', 'nemesis', 'nemesis-hard'])('plays 1,000 random games against %s without breaking a rule', (mode) => {
   const seen = new Set<string>();
   for (let seed = 0; seed < 1000; seed++) {
     let move = 0;
@@ -35,7 +35,7 @@ it('plays 1,000 random games without breaking a rule', () => {
       move++;
       const found = problem(current);
       if (found) throw new Error(`Seed ${seed}, move ${move} (${JSON.stringify(action)}): ${found}`);
-    });
+    }, mode);
     expect(state.result).not.toBeNull();
     for (const entry of state.log) {
       if ('card' in entry && 'side' in entry && entry.side === 'player' && entry.type !== 'acquire') {
@@ -49,8 +49,9 @@ it('plays 1,000 random games without breaking a rule', () => {
 
 it('gives the same game for the same seed and moves, even through JSON', () => {
   for (let seed = 0; seed < 20; seed++) {
-    const { state, actions } = playRandomGame(seed, STYLES[seed % 3]!);
-    let replay = newGame(seed);
+    const mode = (['samael', 'nemesis', 'nemesis-hard'] as const)[seed % 4 % 3]!;
+    const { state, actions } = playRandomGame(seed, STYLES[seed % 3]!, undefined, mode);
+    let replay = newGame(seed, mode);
     for (const action of actions) replay = applyAction(JSON.parse(JSON.stringify(replay)), action);
     expect(replay).toEqual(state);
   }

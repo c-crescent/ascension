@@ -1,7 +1,7 @@
 import type { Action } from '../src/engine/game.ts';
 import { applyAction, legalActions, newGame } from '../src/engine/game.ts';
 import { randomInt } from '../src/engine/rng.ts';
-import type { GameState } from '../src/engine/state.ts';
+import type { GameState, OpponentMode } from '../src/engine/state.ts';
 import { definition } from '../src/engine/state.ts';
 
 const MAX_MOVES = 20_000;
@@ -32,11 +32,12 @@ export function playRandomGame(
   seed: number,
   style: Style,
   onMove: (state: GameState, action: Action) => void = () => {},
+  mode: OpponentMode = 'samael',
 ): { state: GameState; actions: Action[] } {
   // The player's choices use their own generator, separate from the game's shuffles.
   const choices = { rng: (seed ^ 0x9e3779b9) >>> 0 };
   const actions: Action[] = [];
-  let state = newGame(seed);
+  let state = newGame(seed, mode);
   while (state.result === null) {
     if (actions.length >= MAX_MOVES) throw new Error(`Game ${seed} did not finish`);
     const options = narrow(state, legalActions(state), style);

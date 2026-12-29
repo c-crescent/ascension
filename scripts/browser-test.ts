@@ -9,11 +9,13 @@ import type { Browser, Page } from 'playwright-core';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 import { CARDS } from '../src/data/cards.generated.ts';
-import { score } from '../src/engine/game.ts';
+import { score } from '../src/engine/score.ts';
+import type { OpponentMode } from '../src/engine/state.ts';
 import type { Session } from '../src/session.ts';
-import { current, deserialize } from '../src/session.ts';
+import { current, deserialize, perform, serialize, startSession } from '../src/session.ts';
 import { imageUrl } from '../src/ui/images.ts';
 import { typeLine } from '../src/ui/text.ts';
+import { playRandomGame } from './random-player.ts';
 
 const shots = process.argv[2];
 const MAX_STEPS = 1500;
@@ -45,7 +47,7 @@ async function check(page: Page): Promise<void> {
   assert(overflow <= 0, `the page is ${overflow}px too wide`);
 }
 
-async function open(browser: Browser, url: string, seed: number, width: number, height: number, images: Images = 'working') {
+async function open(browser: Browser, url: string, seed: number, width: number, height: number, images: Images = 'working', mode: OpponentMode = 'samael') {
   const page = await browser.newPage({ viewport: { width, height } });
   const problems: string[] = [];
   // Everything outside the test server is answered here, so nothing reaches the internet.
@@ -70,13 +72,17 @@ async function open(browser: Browser, url: string, seed: number, width: number, 
   }
   await page.goto(url);
   await page.getByLabel('Seed').fill(String(seed));
+  if (mode !== 'samael') await page.getByLabel('Nemesis').check();
+  if (mode === 'nemesis-hard') await page.getByLabel('Hard mode').check();
+  if (mode !== 'samael' && width > 1000) await shoot(page, 'new-game');
   await page.getByRole('button', { name: 'Start game' }).click();
+  assert.equal((await saved(page)).mode, mode);
   return { page, problems };
 }
 
 /** Clicks through a game: choices, then the hand, Constructs, then the priciest card. */
-async function playByMouse(browser: Browser, url: string, name: string, seed: number, width: number, height: number, images: Images) {
-  const { page, problems } = await open(browser, url, seed, width, height, images);
+async function playByMouse(browser: Browser, url: string, name: string, seed: number, width: number, height: number, images: Images, mode?: OpponentMode) {
+  const { page, problems } = await open(browser, url, seed, width, height, images, mode);
   await shoot(page, `${name}-start`);
   if (width > 1000) {
     const hidden = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
@@ -296,6 +302,39 @@ async function cardImages(browser: Browser, url: string) {
   return 'card images: scans, fallback, switch, and preview by mouse, keyboard and long press';
 }
 
+/** Finds a real game where the Nemesis needs a tie broken, loads it, and answers. */
+async function nemesisTie(browser: Browser, url: string) {
+  const findTie = (): Session => {
+    for (let seed = 0; seed < 500; seed++) {
+      let session = startSession(seed, 'nemesis');
+      for (const action of playRandomGame(seed, 'saver', undefined, 'nemesis').actions) {
+        session = perform(session, action);
+        if (current(session).pending?.step.do === 'breakTie') return session;
+      }
+    }
+    throw new Error('No game with a tie found');
+  };
+  const session = findTie();
+  const { page, problems } = await open(browser, url, 1, 1366, 768, 'working', 'nemesis');
+  await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(session));
+  await page.reload();
+  await page.getByText('These cards are tied').waitFor();
+  await shoot(page, 'nemesis-tie');
+  const { pending, turn } = current(session);
+  assert.equal(await page.locator('.card.live').count(), pending!.options.length);
+  assert.equal(await page.locator('[data-skip]').count(), 0);
+  assert.equal(await page.locator('.card.marked').count(), 0);
+  await page.locator('.card.live').first().click();
+  assert.equal(current(await saved(page)).turn, turn + 1);
+  await page.locator('.summary').waitFor();
+  await check(page);
+  await page.locator('[data-undo]').click();
+  await page.getByText('These cards are tied').waitFor();
+  assert.deepEqual(problems, []);
+  await page.close();
+  return 'nemesis tie: asked, answered and undone';
+}
+
 const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
 const browser = await chromium.launch();
@@ -305,6 +344,9 @@ try {
     playByMouse(browser, url, 'laptop', 11, 1366, 768, 'working'),
     playByMouse(browser, url, 'laptop-no-images', 14, 1366, 768, 'off'),
     playByMouse(browser, url, 'phone', 12, 390, 844, 'blocked'),
+    playByMouse(browser, url, 'nemesis', 15, 1366, 768, 'working', 'nemesis'),
+    playByMouse(browser, url, 'nemesis-hard-phone', 16, 390, 844, 'working', 'nemesis-hard'),
+    nemesisTie(browser, url),
     playByKeyboard(browser, url, 13),
     smallThings(browser, url),
     cardImages(browser, url),

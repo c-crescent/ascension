@@ -2,11 +2,14 @@ import type { ComponentChildren } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { EFFECTS } from '../cards/effects.ts';
 import type { Action } from '../engine/game.ts';
-import { legalActions, score, whyIllegal } from '../engine/game.ts';
+import { legalActions, whyIllegal } from '../engine/game.ts';
+import { score } from '../engine/score.ts';
+import type { LogEntry } from '../engine/log.ts';
 import { describeLog } from '../engine/log.ts';
 import { runePrice } from '../engine/moves.ts';
-import type { CardId, GameState, Side } from '../engine/state.ts';
+import type { CardId, GameState, OpponentMode, Side } from '../engine/state.ts';
 import { definition } from '../engine/state.ts';
+import { capital, MODE_LABELS, opponentName } from '../names.ts';
 import type { Session } from '../session.ts';
 import {
   current,
@@ -22,7 +25,7 @@ import {
 import { Card } from './Card.tsx';
 import { loadImageSetting, saveImageSetting } from './images.ts';
 import { Preview, PreviewContext, usePreview, usePreviewState } from './preview.tsx';
-import { capital, describePrompt, opponentSummary, plural } from './text.ts';
+import { describePrompt, opponentSummary, plural } from './text.ts';
 
 const SAVE_KEY = 'ascension-simulator';
 
@@ -48,8 +51,17 @@ function save(session: Session): boolean {
   }
 }
 
-function NewGame({ onStart, onCancel }: { onStart: (seed: number) => void; onCancel?: () => void }) {
+interface NewGameProps {
+  /** The opponent to suggest: the one from the last game. */
+  mode: OpponentMode;
+  onStart: (seed: number, mode: OpponentMode) => void;
+  onCancel?: () => void;
+}
+
+function NewGame({ mode, onStart, onCancel }: NewGameProps) {
   const [text, setText] = useState('');
+  const [nemesis, setNemesis] = useState(mode !== 'samael');
+  const [hard, setHard] = useState(mode === 'nemesis-hard');
   const seed = parseSeed(text);
   const bad = text.trim() !== '' && seed === null;
   return (
@@ -57,11 +69,49 @@ function NewGame({ onStart, onCancel }: { onStart: (seed: number) => void; onCan
       class="panel new-game"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!bad) onStart(seed ?? crypto.getRandomValues(new Uint32Array(1))[0]!);
+        if (bad) return;
+        onStart(
+          seed ?? crypto.getRandomValues(new Uint32Array(1))[0]!,
+          !nemesis ? 'samael' : hard ? 'nemesis-hard' : 'nemesis',
+        );
       }}
     >
-      <h2>New game against Samael</h2>
-      <p>Finish with more Honor than Samael when the Honor Pool of 50 runs out.</p>
+      <h2>New game</h2>
+      <p>Finish with more Honor than your opponent when the Honor Pool of 50 runs out.</p>
+      <fieldset>
+        <legend>Opponent</legend>
+        <label class="option">
+          <input type="radio" name="opponent" checked={!nemesis} onChange={() => setNemesis(false)} />
+          <span>
+            <b>Samael</b>
+            <small>Official solo rules. Takes the two rightmost cards each turn.</small>
+          </span>
+        </label>
+        <label class="option">
+          <input type="radio" name="opponent" checked={nemesis} onChange={() => setNemesis(true)} />
+          <span>
+            <b>Nemesis</b>
+            <small>
+              Fan-made variant by mo7189. A new card decides what it does each turn. It can wipe out
+              your Constructs.
+            </small>
+          </span>
+        </label>
+        {nemesis && (
+          <label class="option hard">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={hard}
+              onChange={(event) => setHard(event.currentTarget.checked)}
+            />
+            <span>
+              <b>Hard mode</b>
+              <small>It can also steal your Honor tokens.</small>
+            </span>
+          </label>
+        )}
+      </fieldset>
       {onCancel && <p>This replaces your current game.</p>}
       <label>
         Seed (optional)
@@ -116,6 +166,12 @@ function Pile({ title, state, cards }: { title: string; state: GameState; cards:
   );
 }
 
+function logClass(entry: LogEntry): string {
+  if (entry.type === 'turn') return 'turn';
+  if ('side' in entry) return entry.side;
+  return ['nemesisDiscard', 'trigger', 'lose', 'steal'].includes(entry.type) ? 'opponent' : '';
+}
+
 function Log({ state }: { state: GameState }) {
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
@@ -124,7 +180,7 @@ function Log({ state }: { state: GameState }) {
   return (
     <ol class="log" ref={list} tabIndex={0} aria-label="Game log">
       {state.log.map((entry, index) => (
-        <li key={index} class={entry.type === 'turn' ? 'turn' : 'side' in entry ? entry.side : ''}>
+        <li key={index} class={logClass(entry)}>
           {describeLog(state, entry)}
         </li>
       ))}
@@ -153,7 +209,7 @@ function Totals({ state, side }: { state: GameState; side: Side }) {
   const tokens = state.honorTokens[side];
   return (
     <span class="totals">
-      {side === 'player' ? 'You' : 'Samael'} <b data-total={side}>{total}</b>{' '}
+      {side === 'player' ? 'You' : state.mode === 'samael' ? 'Samael' : 'Nemesis'} <b data-total={side}>{total}</b>{' '}
       <small>
         ({plural(tokens, 'token')} + {total - tokens} on cards)
       </small>
@@ -219,6 +275,9 @@ interface GameProps {
 function Game({ session, update, onNewGame, images, setImages }: GameProps) {
   const state = current(session);
   const { pending, result } = state;
+  const opponent = opponentName(state.mode);
+  // During the opponent's own turn, the marks would point at the wrong cards.
+  const showNext = !result && pending?.step.do !== 'breakTie';
   const [confirming, setConfirming] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const usedKeyboard = useRef(false);
@@ -310,12 +369,14 @@ function Game({ session, update, onNewGame, images, setImages }: GameProps) {
           <div class="messages" aria-live="polite">
             {result && (
               <section class="panel end">
-                <h2>{result.winner === 'player' ? 'You win!' : 'Samael wins'}</h2>
+                <h2>{result.winner === 'player' ? 'You win!' : `${capital(opponent)} wins`}</h2>
                 <p>
                   <Totals state={state} side="player" /> <Totals state={state} side="opponent" />
                 </p>
-                {result.player === result.opponent && <p>You need more Honor than Samael, so a tie is a loss.</p>}
-                <p class="hint">Seed {session.seed}</p>
+                {result.player === result.opponent && <p>You need more Honor than {opponent}, so a tie is a loss.</p>}
+                <p class="hint">
+                Seed {session.seed}, {MODE_LABELS[session.mode]}
+              </p>
                 <button type="button" class="primary" onClick={onNewGame}>
                   Play again
                 </button>
@@ -345,14 +406,20 @@ function Game({ session, update, onNewGame, images, setImages }: GameProps) {
           </div>
 
           <div class="center">
-            <Zone title="Center row" name="row" extra={!result && <small>Samael takes the two marked cards next</small>}>
+            <Zone title="Center row" name="row" extra={
+                showNext && (
+                  <small>
+                    {capital(opponent)} {state.mode === 'samael' ? 'takes' : 'discards'} the two marked cards next
+                  </small>
+                )
+              }>
               {state.row.map((card, index) =>
                 card === null ? (
                   <span key={`empty-${index}`} class="card empty">
                     Empty
                   </span>
                 ) : (
-                  <Card key={card} card={definition(state, card)} marked={index >= 4 && !result} {...forSale(card)} />
+                  <Card key={card} card={definition(state, card)} marked={index >= 4 && showNext} {...forSale(card)} />
                 ),
               )}
             </Zone>
@@ -408,7 +475,10 @@ function Game({ session, update, onNewGame, images, setImages }: GameProps) {
           <div class="piles-list">
             <Pile title="Your deck" state={state} cards={state.deck} />
             <Pile title="Your discard pile" state={state} cards={state.discard} />
-            <Pile title="Samael's cards" state={state} cards={state.opponentCards} />
+            <Pile title={state.mode === 'samael' ? "Samael's cards" : "The Nemesis's cards"} state={state} cards={state.opponentCards} />
+            {state.mode !== 'samael' && (
+              <Pile title="The Nemesis's discard pile" state={state} cards={state.opponentDiscard} />
+            )}
             <Pile title="The Void" state={state} cards={state.void} />
           </div>
           <Log state={state} />
@@ -478,8 +548,8 @@ export function App() {
     setSession(next);
     setSaveFailed(!save(next));
   };
-  const start = (seed: number) => {
-    update(startSession(seed));
+  const start = (seed: number, mode: OpponentMode) => {
+    update(startSession(seed, mode));
     setChoosingNew(false);
   };
 
@@ -488,7 +558,7 @@ export function App() {
       <div class="start">
         <h1>Ascension</h1>
         {loaded.problem && session === null && <p role="alert">{loaded.problem}</p>}
-        <NewGame onStart={start} onCancel={session ? () => setChoosingNew(false) : undefined} />
+        <NewGame mode={session?.mode ?? 'samael'} onStart={start} onCancel={session ? () => setChoosingNew(false) : undefined} />
       </div>
     );
   }

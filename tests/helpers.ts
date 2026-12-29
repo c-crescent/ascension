@@ -3,10 +3,10 @@ import type { Action } from '../src/engine/game.ts';
 import { applyAction, newGame } from '../src/engine/game.ts';
 import type { CardId, GameState } from '../src/engine/state.ts';
 
-type Zone = 'deck' | 'hand' | 'played' | 'constructs' | 'discard' | 'void' | 'opponentCards';
+type Zone = 'deck' | 'hand' | 'played' | 'constructs' | 'discard' | 'void' | 'opponentCards' | 'opponentDiscard';
 /** Card names by definition ID. For decks, the last one is the top card. */
 type Layout = Partial<Record<Zone | 'row' | 'centerDeck', string[]>> &
-  Partial<Pick<GameState, 'runes' | 'mechanaRunes' | 'power' | 'honorPool' | 'honorTokens'>>;
+  Partial<Pick<GameState, 'mode' | 'runes' | 'mechanaRunes' | 'power' | 'honorPool' | 'honorTokens'>>;
 
 const DEFAULT_ROW = ['mephit', 'mephit', 'mephit', 'demon-slayer', 'demon-slayer', 'muramasa'];
 
@@ -15,7 +15,7 @@ const DEFAULT_ROW = ['mephit', 'mephit', 'mephit', 'demon-slayer', 'demon-slayer
  * or to Samael's cards if centerDeck is given. Other starter cards go to the box.
  */
 export function arrange(layout: Layout): GameState {
-  const state = newGame(1);
+  const state = newGame(1, layout.mode);
   const free = new Map<string, CardId[]>();
   state.cards.forEach((id, card) => free.set(id, [...(free.get(id) ?? []), card]));
   const take = (ids: string[] = []) =>
@@ -25,7 +25,7 @@ export function arrange(layout: Layout): GameState {
       return card;
     });
 
-  for (const zone of ['deck', 'hand', 'played', 'constructs', 'discard', 'void', 'opponentCards'] as const) {
+  for (const zone of ['deck', 'hand', 'played', 'constructs', 'discard', 'void', 'opponentCards', 'opponentDiscard'] as const) {
     state[zone] = take(layout[zone]);
   }
   const row = take(layout.row ?? DEFAULT_ROW);
@@ -97,4 +97,5 @@ export const allCards = (state: GameState): CardId[] =>
     state.constructs,
     state.discard,
     state.opponentCards,
+    state.opponentDiscard,
   ].flat();

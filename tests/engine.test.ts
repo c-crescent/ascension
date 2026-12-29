@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, legalActions, newGame, score, whyIllegal } from '../src/engine/game.ts';
+import { applyAction, legalActions, newGame, whyIllegal } from '../src/engine/game.ts';
+import { score } from '../src/engine/score.ts';
 import { act, allCards, arrange, endTurn, names } from './helpers.ts';
 
 const ROW = ['mephit', 'arha-initiate', 'wolf-shaman', 'spike-vixen', 'earth-tyrant', 'landtalker'];
