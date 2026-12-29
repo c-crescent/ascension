@@ -17,6 +17,7 @@ while building, where none of them say.
 
 - Gaining one takes the top card of the pile, face up. You can use it at any time this turn,
   except while a card asks you something.
+- On the screen they are beside your hand, but they are not cards in it: no effect can discard, banish or count them.
 - Most do what the Hero with the same name does. A Soul Gem is not a Hero you played: it does not count for Unite,
   Two-Fold Askara or anything else that looks at played Heroes **[default]**.
 - Used ones, and those left at the end of the turn, are set aside. They are shuffled into a new pile when the pile

@@ -246,7 +246,7 @@ function Totals({ state, side }: { state: GameState; side: Side }) {
 }
 
 const SHORTCUTS = [
-  ['1 – 9', 'Play that card from your Hand, or choose it. Also picks a numbered choice'],
+  ['1 – 9', 'Play that card from your Hand, or choose it. Soul Gems come after your cards. Also picks a numbered choice'],
   ['A', 'Play all'],
   ['E or Space', 'End turn (press again to confirm)'],
   ['R', 'Undo. Hold for a second to undo the whole turn'],
@@ -452,8 +452,8 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
     }
     // By position, because some keyboards need Shift to type a digit.
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1];
-    const card = digit === undefined || choices.length > 0 ? undefined : state.hand[Number(digit) - 1];
-    if (card !== undefined) behaviour(card, { type: 'playCard', card }, '').onClick?.();
+    const card = digit === undefined || choices.length > 0 ? undefined : [...state.hand, ...state.gems][Number(digit) - 1];
+    if (card !== undefined) behaviour(card, { type: state.gems.includes(card) ? 'useCard' : 'playCard', card }, '').onClick?.();
     else if (digit !== undefined && choices[Number(digit) - 1] && !show) act({ type: 'pick', option: Number(digit) - 1 });
     else if (key === 'a' && canPlayAll) playHand();
     else if (key === 'r') undoByKey();
@@ -708,13 +708,6 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
                     ))}
                   </Strip>
                 )}
-                {state.gems.length > 0 && (
-                  <Strip name="gems" label="Soul Gems" count={state.gems.length}>
-                    {state.gems.map((card) => (
-                      <Card key={card} instance={card} cropped card={definition(state, card)} badge="Soul Gem" {...behaviour(card, { type: 'useCard', card }, 'Use this Soul Gem')} />
-                    ))}
-                  </Strip>
-                )}
                 <Strip name="played" label="Played Heroes" count={played.length}>
                   {played.length === 0 && <p class="hint">Played Heroes</p>}
                   {played.map((card) => (
@@ -753,9 +746,13 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
                   </section>
                 ) : (
                   <section class="hand" aria-label="Your Hand">
-                    {state.hand.length === 0 && <p class="hint">Your Hand is empty</p>}
+                    {state.hand.length + state.gems.length === 0 && <p class="hint">Your Hand is empty</p>}
                     {state.hand.map((card) => (
                       <Card key={card} instance={card} card={definition(state, card)} badge={playedPower(state, card)} {...behaviour(card, { type: 'playCard', card }, 'Play')} />
+                    ))}
+                    {/* Not cards in the hand by the rules: Play all leaves them, and nothing can discard or banish them. */}
+                    {state.gems.map((card) => (
+                      <Card key={card} instance={card} card={definition(state, card)} badge="Soul Gem" {...behaviour(card, { type: 'useCard', card }, 'Use this Soul Gem')} />
                     ))}
                   </section>
                 )}

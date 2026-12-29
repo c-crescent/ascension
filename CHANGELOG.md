@@ -6,7 +6,8 @@ Immortal Heroes, and card sets in three packages.
 
 - All Immortal Heroes cards: 36 in the center deck (69 copies), 21 Soul Gems (40 copies) and the New Event, with their
   rules enforced
-- Soul Gems: a Hero's effect you can use this turn. The ones you hold glow beside your Trophies
+- Soul Gems: a Hero's effect you can use this turn. The ones you hold glow beside the cards in
+  your Hand. Each turns over in a burst of light when it arrives, and breaks apart when it is used or runs out
 - Ongoing Trophies stay in front of you: Akam with three Wishes, Growmites and Kythis
 - Five more Events, and an optional Event pile: the Events get their own pile, and New Event cards turn them up
 - The sets are now three packages, each with a switch: Fourth Edition + Return of the Fallen, Storm of Souls + Immortal

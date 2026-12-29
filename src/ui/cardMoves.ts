@@ -14,12 +14,14 @@ export type Place =
 /** What happens to a card, in the order it should be shown. */
 export const STAGES = [
   'play', // hand to the table
+  'gemLeave', // a Soul Gem is used, or was not used in time
   'acquire', // to the discard pile, deck or hand
   'defeat', // to the Void
   'banish', // to the Void, or back to its pile or the box
   'discard', // to the discard pile
   'reshuffle', // discard pile to deck
   'draw', // deck to hand
+  'gemArrive', // a Soul Gem from its pile
   'lose', // the Nemesis makes the player discard
   'consume', // the opponent takes or throws away a center row card
   'slide', // along the center row
@@ -83,6 +85,7 @@ export function cardMoves(before: GameState, after: GameState, action: Action): 
 
     // Ending a turn discards everything first, even cards that are drawn again at once.
     if (action.type === 'endTurn' && (from === 'hand' || from === 'played')) add('discard', 'discard');
+    if (action.type === 'endTurn' && from === 'gems') add('gemLeave', 'spentGems');
     if (from === to) {
       if (to === 'row' && before.row.indexOf(card) !== after.row.indexOf(card)) add('slide', 'row');
       return;
@@ -125,14 +128,15 @@ export function cardMoves(before: GameState, after: GameState, action: Action): 
         return add(logged(card, 'defeat') ? 'defeat' : 'banish', 'void');
       case 'gems':
         if (from === 'spentGems') add('reshuffle', 'gemPile');
-        return add('draw', 'gems');
+        return add('gemArrive', 'gems');
       case 'gemPile':
-        if (from === 'gems') add('banish', 'spentGems');
+        if (from === 'gems') add('gemLeave', 'spentGems');
         return add('reshuffle', 'gemPile');
       case 'eventPile':
       case 'spentEvents':
         return add(from !== 'event' ? 'reshuffle' : after.event === null ? 'banish' : 'event', to);
       case 'spentGems':
+        return add('gemLeave', to);
       case 'always':
       case 'box':
         return add('banish', to);

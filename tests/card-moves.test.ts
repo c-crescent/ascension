@@ -58,6 +58,17 @@ describe('single moves', () => {
     ]);
   });
 
+  it('brings Soul Gems from their pile, and takes them away when used or left over', () => {
+    const sets = ['fourth-edition', 'storm-of-souls', 'immortal-heroes'] as const;
+    const start = arrange({ sets, row: ROW, hand: ['askara-of-souls'], gems: ['gem-wolf-shaman'], gemPile: ['gem-landtalker'], deck: ['mystic'] });
+    const gained = act(start, 'playCard', 'askara-of-souls');
+    expect(read(start, cardMoves(start, gained, PLAY))).toEqual(['play: askara-of-souls hand > played', 'gemArrive: gem-landtalker gemPile > gems']);
+    const used = act(gained, 'useCard', 'gem-landtalker');
+    expect(read(gained, cardMoves(gained, used, { type: 'useCard', card: gained.gems[1]! }))).toEqual(['gemLeave: gem-landtalker gems > spentGems']);
+    const ended = read(used, cardMoves(used, endTurn(used), { type: 'endTurn' }));
+    expect(ended).toContain('gemLeave: gem-wolf-shaman gems > spentGems');
+  });
+
   it('banishes from the row, slides the rest and refills it', () => {
     const start = arrange({ row: ROW, hand: ['seer-of-the-forked-path'], centerDeck: ['muramasa'] });
     const asked = act(start, 'playCard', 'seer-of-the-forked-path');

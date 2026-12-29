@@ -54,7 +54,7 @@ async function check(page: Page): Promise<void> {
   assert.equal(await shown('[data-resource="Honor Pool"]'), state.honorPool);
   assert.equal(await shown('[data-resource=Runes]'), state.runes);
   assert.equal(await shown('[data-resource=Power]'), state.power);
-  assert.equal(await page.locator('.hand .card').count(), state.result ? 0 : state.hand.length);
+  assert.equal(await page.locator('.hand .card:not(.gem)').count(), state.result ? 0 : state.hand.length);
   // Every whole card keeps the shape of a scan (590 x 830).
   const shapes = await page.locator('.row .card:not(.empty), .hand .card').evaluateAll((cards) =>
     cards.map((card) => card.clientHeight / card.clientWidth),
@@ -66,10 +66,10 @@ async function check(page: Page): Promise<void> {
     ...state.row.filter((card) => card !== null),
     ...state.constructs,
     ...state.trophies,
-    ...state.gems,
     ...state.played,
     ...state.traders.filter((card) => !state.played.includes(card)),
     ...(state.result ? [] : state.hand),
+    ...state.gems,
   ];
   const marks = (attribute: string) =>
     page.locator(`[data-${attribute}]`).evaluateAll((all, name) => all.map((element) => element.getAttribute(`data-${name}`)!), attribute);
@@ -173,8 +173,8 @@ async function playByMouse(browser: Browser, url: string, name: string, seed: nu
     } else if (await page.locator('[data-play-all]').isEnabled()) {
       if (step % 2) await page.locator('.hand .card.live').first().click();
       else await page.locator('[data-play-all]').click();
-    } else if (await page.locator('.strip .card.live').count()) {
-      await page.locator('.strip .card.live').first().click();
+    } else if (await page.locator('.strip .card.live, .hand .gem.live').count()) {
+      await page.locator('.strip .card.live, .hand .gem.live').first().click();
     } else if (await page.locator('.supply .card.live, .row .card.live').count()) {
       const cards = page.locator('.supply .card.live, .row .card.live');
       const costs = await cards.locator('.cost').allTextContents();
@@ -1328,14 +1328,33 @@ async function soulGems(browser: Browser, url: string) {
   });
   await load(gains);
   await page.locator(`[data-instance="${(play as { card: number }).card}"]`).click();
-  assert(await page.locator('.motion .card').count() > 0, 'a Soul Gem flies in');
+  assert.equal(await page.locator('.motion .gem-burst').count(), current(await saved(page)).gems.length - current(gains).gems.length, 'light bursts for each new Soul Gem');
   await still(page);
   await check(page);
   const held = find((session) => calm(session) && current(session).gems.length > 1);
   await load(held);
   await shoot(page, 'soul-gems');
-  await page.locator('.gems .card').first().click();
+  await page.locator('.hand .gem').first().click();
   assert.deepEqual(await last(), { type: 'useCard', card: current(held).gems[0] });
+  assert(await page.locator('.motion .card.gem').count() > 1, 'it breaks into pieces');
+  await still(page);
+  assert.equal(await page.locator('.motion > *').count(), 0);
+  await check(page);
+
+  // Its number key comes after the cards in the hand. Play all leaves it alone. The end of the turn takes it.
+  const reachable = find((session) => calm(session) && current(session).gems.length === 1 && current(session).hand.length > 0 && current(session).hand.length < 9);
+  await load(reachable);
+  await page.keyboard.press(String(current(reachable).hand.length + 1));
+  assert.deepEqual(await last(), { type: 'useCard', card: current(reachable).gems[0] });
+  await load(reachable);
+  await page.keyboard.press('a');
+  const played = (await saved(page)).actions.slice(reachable.actions.length);
+  assert(played.length > 0 && played.every(({ type }) => type === 'playCard'));
+  await load(reachable);
+  await page.keyboard.press('e');
+  assert.equal(await page.locator('.end-turn.confirming').count(), 1, 'it warns that a Soul Gem is left');
+  await page.keyboard.press('e');
+  assert(await page.locator('.motion .gem-ring').count() > 0, 'an unused one leaves in the same way');
   await still(page);
   await check(page);
 

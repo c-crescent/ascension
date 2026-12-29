@@ -80,8 +80,9 @@ Some of its cards have a Fate too.
 
 ### Immortal Heroes
 
-- **Soul Gems:** some cards give you the top card of the Soul Gem pile. It has the effect of a Hero. It glows beside your
-  Trophies: click it to use it. Those you have not used are gone at the end of your turn.
+- **Soul Gems:** some cards give you the top card of the Soul Gem pile. It has the effect of a Hero. It waits beside the
+  cards in your Hand, with a pink glow: click it to use it. Those you have not used are gone at the end of your turn. A
+  Soul Gem is not a card in your Hand, so Play all leaves it, and you cannot discard or banish it for other effects.
 - **Ongoing Trophies:** they stay in front of you and keep working. Click Akam, the Genie once a turn to use a Wish.
 - **Event pile:** a switch below the package, off at first. All Events then have a pile of their own, and New Event
   cards in the Center Deck turn them up. With the first package on too, you see about twice as many Events. A label
@@ -126,7 +127,7 @@ your Hand. A choice between two effects shows two buttons.
 
 - **"Next" label:** the two cards your opponent takes or discards next.
 - **Line above your Hand:** what your opponent just did, or what you need to choose.
-- **Your Constructs** are on the left above your Hand, then your Trophies and Soul Gems. The Heroes you played are on the right.
+- **Your Constructs** are on the left above your Hand, then your Trophies. The Heroes you played are on the right.
 - **Gold star at the bottom of a card:** the Honor it gives you at the end of the game.
 - **For Mechana Constructs:** Runes from cards like Watchmaker's Altar. They are spent first.
 - **Samael's Pool** (or Nemesis' Pool) holds the cards your opponent owns, and **the Void** the cards
@@ -167,7 +168,7 @@ card without a private picture shows its linked scan, if this copy of the game h
 
 | Key | Action |
 |---|---|
-| 1 – 9 | Play that card from your Hand, or choose it when a card asks. Also picks the first, second, ... button |
+| 1 – 9 | Play that card from your Hand, or choose it when a card asks. Soul Gems come after your cards. Also picks the first, second, ... button |
 | A | Play all |
 | E or Space | End turn. Press again to confirm |
 | R | Undo. Hold for a second to undo the whole turn |
