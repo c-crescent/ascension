@@ -10,4 +10,6 @@ export const FIXED_QUANTITIES: Readonly<Record<string, number>> = {
   'heavy-infantry': 20,
   cultist: 1,
   fanatic: 6,
+  // For each set in the game, except reprints. From the Immortal Heroes rulebook.
+  'new-event': 5,
 };

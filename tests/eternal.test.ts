@@ -166,10 +166,11 @@ const TESTS: Record<string, () => void> = {
   },
 };
 
-describe('cards that only Eternal has', () => {
+/** The ones that came with Eternal. Immortal Heroes has Arha Medium too. */
+describe('cards that no older set has', () => {
   it('each have a test', () => {
-    const others = new Set(CARDS.filter(({ set }) => set !== 'eternal').map(({ id }) => id));
-    const only = CARDS.filter(({ id }) => !others.has(id)).map(({ id }) => id);
+    const others = new Set(CARDS.filter(({ set }) => !['eternal', 'immortal-heroes'].includes(set)).map(({ id }) => id));
+    const only = CARDS.filter(({ id, set }) => set === 'eternal' && !others.has(id)).map(({ id }) => id);
     expect(Object.keys(TESTS).sort()).toEqual(only.sort());
   });
   it.each(Object.entries(TESTS))('%s', (_id, test) => test());

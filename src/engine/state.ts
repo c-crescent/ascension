@@ -30,6 +30,13 @@ export interface GameState {
   void: CardId[];
   /** The current Event. It stays until another one turns up. */
   event: CardId | null;
+  /** With the Event pile: the Events that have not come up yet, or null without it. Replaced ones go to spentEvents. */
+  eventPile: CardId[] | null;
+  spentEvents: CardId[];
+  /** Soul Gems: the face-down pile, the ones the player can use this turn, and the ones used or left over. */
+  gemPile: CardId[];
+  gems: CardId[];
+  spentGems: CardId[];
   /** Always-available piles, keyed by definition ID. */
   piles: Record<string, CardId[]>;
   /** Banished starter cards. */
@@ -45,6 +52,8 @@ export interface GameState {
   discard: CardId[];
   /** Monsters kept face up in front of the player: Trophies, and Samael the Fallen for good. */
   trophies: CardId[];
+  /** Wish counters left on Akam, the Genie. */
+  wishes: Record<CardId, number>;
   runes: number;
   /** Runes that can only be spent to acquire Mechana Constructs. */
   mechanaRunes: number;
@@ -59,6 +68,8 @@ export interface GameState {
   heroDiscount: number;
   /** Power off the next Monster defeated in the center row this turn. */
   powerDiscount: number;
+  /** Power off the next Trophy Monster defeated this turn. */
+  trophyDiscount: number;
   /** Heroes in the center row may be paid for with their Honor in Runes this turn. */
   heroesForHonor: boolean;
   /** Power owed when the next Lifebound Hero is played this turn. */
@@ -67,6 +78,8 @@ export interface GameState {
   uniteGains: Gain[];
   /** Heroes that count as Lifebound this turn, on top of their own faction. */
   alsoLifebound: CardId[];
+  /** The same for every Hero with one of these definition IDs. */
+  lifeboundNames: string[];
   /** Honor owed when a Mystic or Heavy Infantry is played this turn. */
   helperHonor: number;
   /** Honor for every Lifebound Hero played from now on this turn. */
@@ -75,6 +88,8 @@ export interface GameState {
   monsterBonus: number;
   /** The same, in Runes. */
   monsterRunes: number;
+  /** The same, in Soul Gems. */
+  monsterGems: number;
   /** Cards that may put an acquired Hero on top of the deck this turn, once each. */
   heroMovers: CardId[];
   /** Cards that may still turn up to 4 Runes into Honor this turn. */
@@ -122,14 +137,17 @@ export const freshTurn = () => ({
   mechanaDiscount: 0,
   heroDiscount: 0,
   powerDiscount: 0,
+  trophyDiscount: 0,
   heroesForHonor: false,
   lifeboundBonus: 0,
   uniteGains: [],
   alsoLifebound: [],
+  lifeboundNames: [],
   helperHonor: 0,
   lifeboundHonor: 0,
   monsterBonus: 0,
   monsterRunes: 0,
+  monsterGems: 0,
   heroMovers: [],
   traders: [],
   defeatNext: false,
@@ -161,6 +179,11 @@ export function cloneState(state: GameState): GameState {
     centerDeck: [...state.centerDeck],
     row: [...state.row],
     void: [...state.void],
+    eventPile: state.eventPile && [...state.eventPile],
+    spentEvents: [...state.spentEvents],
+    gemPile: [...state.gemPile],
+    gems: [...state.gems],
+    spentGems: [...state.spentGems],
     piles: Object.fromEntries(Object.entries(state.piles).map(([id, pile]) => [id, [...pile]])),
     box: [...state.box],
     deck: [...state.deck],
@@ -170,9 +193,11 @@ export function cloneState(state: GameState): GameState {
     under: Object.fromEntries(Object.entries(state.under).map(([id, cards]) => [id, [...cards]])),
     discard: [...state.discard],
     trophies: [...state.trophies],
+    wishes: { ...state.wishes },
     used: [...state.used],
     uniteGains: [...state.uniteGains],
     alsoLifebound: [...state.alsoLifebound],
+    lifeboundNames: [...state.lifeboundNames],
     heroMovers: [...state.heroMovers],
     traders: [...state.traders],
     steps: [...state.steps],

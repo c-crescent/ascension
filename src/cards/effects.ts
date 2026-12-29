@@ -15,9 +15,11 @@ export interface Ability {
   /** Whether it would do anything now. Always, if left out. */
   available?: (state: GameState, source: CardId) => boolean;
   steps: StepMaker;
+  /** For a Trophy: it is not banished, but works once per turn. */
+  stays?: true;
 }
 
-/** A free Construct effect. It happens by itself, as early in the turn as it can. */
+/** A free effect of a Construct or an Ongoing Trophy. It happens by itself, as early in the turn as it can. */
 export interface EveryTurn {
   gain: Gain;
   /** How often it has been earned this turn, if not simply once. It may grow during the turn. */
@@ -51,6 +53,8 @@ export interface CardEffect {
 export const HELPERS: readonly string[] = ['mystic', 'heavy-infantry'];
 
 const gain = (amounts: Gain): StepMaker => () => [{ do: 'gain', ...amounts }];
+const again = (state: GameState, source: CardId) =>
+  state.played.find((card) => card !== source && definition(state, card).id === 'wandering-askara');
 const always = (...steps: Step[]): StepMaker => () => steps;
 const everyTurn = (amounts: Gain): CardEffect => ({ everyTurn: [{ gain: amounts }] });
 
@@ -99,7 +103,7 @@ function constructFactions(state: GameState): Set<Faction | null> {
   return new Set(state.constructs.map((card) => definition(state, card).faction));
 }
 
-const defeatFree = (maxCost: number): StepMaker =>
+const defeatFree = (maxCost?: number): StepMaker =>
   always({ do: 'takeFree', types: ['monster'], maxCost, from: 'rowOrPiles', to: 'discard', optional: false });
 const heroToDeck = (maxCost?: number): StepMaker =>
   always({ do: 'takeFree', types: ['hero'], maxCost, from: 'rowOrPiles', to: 'deckTop', optional: false });
@@ -660,4 +664,206 @@ export const EFFECTS: Readonly<Record<string, CardEffect>> = {
   // Honor only: the rest targets opponents.
   'protean-sea-slug': {},
   'tectonic-thrasher': {},
+
+  // Immortal Heroes: Enlightened
+  'aaron-the-godslayer': { steps: defeatFree() },
+  'askara-of-souls': { steps: gain({ gems: 1 }) },
+  'elan-soul-marshal': { steps: gain({ gems: 1, draw: 1 }) },
+  'temple-guardian': {
+    steps: (state, source) => [...defeatFree(5)(state, source, []), ...(eventIs(state, 'enlightened') ? [{ do: 'gain', draw: 1 } as const] : [])],
+  },
+  'wandering-askara': {
+    steps: (state, source) => {
+      const other = again(state, source);
+      const isPlayed = state.played.includes(source);
+      return [
+        { do: 'gain', draw: 1 },
+        { do: 'banish', from: 'row', optional: true },
+        ...(other === undefined || !isPlayed
+          ? []
+          : [
+              {
+                do: 'chooseOne' as const,
+                card: source,
+                choices: [
+                  { label: 'Banish both for another turn after this one', steps: [{ do: 'banishPlayed' as const, card: other, then: [{ do: 'extraTurn' as const, banish: source }] }] },
+                  { label: 'Keep both', steps: [] },
+                ],
+              },
+            ]),
+      ];
+    },
+  },
+
+  // Immortal Heroes: Lifebound
+  'sabre-the-moonlit': {
+    steps: (state, source) => {
+      const all = { runes: 1, honor: 1, power: 1, draw: 1 };
+      return [{ do: 'gain', ...all }, unite(state, source, all)];
+    },
+  },
+  'spider-witch': { steps: (state, source) => [{ do: 'gain', honor: 2 }, unite(state, source, { gems: 1 })] },
+  'stone-circle-elder': {
+    steps: (state, source) => [...heroToDeck(5)(state, source, []), ...(eventIs(state, 'lifebound') ? [{ do: 'gain', draw: 1 } as const] : [])],
+  },
+  'wolf-acolyte': { steps: (state, source) => [{ do: 'gain', runes: 1 }, unite(state, source, { draw: 1 })] },
+  'beast-staff': {
+    everyTurn: [{ gain: { power: 1 } }],
+    abilities: [
+      {
+        label: 'Pay 1 Rune to reveal the top card of your Deck and gain its Honor',
+        runes: 1,
+        available: (state) => state.deck.length + state.discard.length > 0,
+        steps: always({ do: 'honorOfTop' }),
+      },
+    ],
+  },
+  'the-world-tree': {
+    abilities: [
+      {
+        label: 'Turn up to 5 Runes into Honor',
+        available: (state) => state.runes > 0,
+        steps: (state, source) => [
+          {
+            do: 'chooseOne',
+            card: source,
+            about: 'spend',
+            choices: Array.from({ length: Math.min(5, state.runes) }, (_, index) => ({ label: String(index + 1), steps: [{ do: 'spend' as const, runes: index + 1 }] })),
+          },
+        ],
+      },
+    ],
+  },
+
+  // Immortal Heroes: Mechana
+  'energy-monk': { steps: always({ do: 'gain', power: 2 }, { do: 'pickUp', optional: true }) },
+  'hedron-pyromaniac': {
+    steps: always({ do: 'gain', runes: 2 }, { do: 'destroy', optional: true, then: [{ do: 'gain', gems: 1 }] }),
+  },
+  'astrolabe-trx': {},
+  'driller-mark-iv': {},
+  recyclicrab: {},
+  repurposer: {},
+  'spark-sprayer': {
+    abilities: [
+      {
+        label: 'Destroy a Mechana Construct to gain Power',
+        available: (state) => mechanaConstructs(state) > 0,
+        steps: (state) => [
+          { do: 'destroy', mechana: true, optional: false, then: [{ do: 'gain', power: eventIs(state, 'mechana') ? 2 : 1 }] },
+        ],
+      },
+    ],
+  },
+
+  // Immortal Heroes: Void
+  'belthar-soul-collector': { steps: always({ do: 'gain', power: 3 }, { do: 'waitForMonster', runes: 3 }) },
+  'deathsworn-warrior': {
+    fate: always({ do: 'banish', from: 'handOrDiscard', optional: true }),
+    steps: (_state, source) => [
+      { do: 'gain', power: 1 },
+      {
+        do: 'banish',
+        from: 'handOrDiscard',
+        optional: true,
+        then: [
+          {
+            do: 'chooseOne',
+            card: source,
+            choices: [
+              { label: 'Banish it to banish a second card', steps: [{ do: 'banishPlayed', card: source, then: [{ do: 'banish', from: 'handOrDiscard', optional: false }] }] },
+              { label: 'Keep it', steps: [] },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  'soul-shaper': {
+    steps: (state, source) => [
+      { do: 'banish', from: eventIs(state, 'void') ? 'handOrDiscard' : 'hand', orPlayed: source, optional: true, then: [{ do: 'gain', gems: 1 }] },
+    ],
+  },
+  'trophy-hunter': { steps: always({ do: 'gain', power: 2 }, { do: 'discountMonster', power: 1, trophy: true }) },
+  'void-avenger': { steps: always({ do: 'gain', power: 3 }, { do: 'waitForMonster', gems: 1 }) },
+  'orb-of-nyx': everyTurn({ power: 3 }),
+
+  // Immortal Heroes: Monsters
+  'akam-the-genie': {
+    trophy: {
+      label: 'Use a Wish for 2 Runes or 2 Power',
+      stays: true,
+      steps: (_state, source) => [
+        {
+          do: 'chooseOne',
+          card: source,
+          about: 'wish',
+          choices: [
+            { label: 'Gain 2 Runes', steps: [{ do: 'wish', card: source }, { do: 'gain', runes: 2 }] },
+            { label: 'Gain 2 Power', steps: [{ do: 'wish', card: source }, { do: 'gain', power: 2 }] },
+          ],
+        },
+      ],
+    },
+  },
+  'cackling-jackal': trophy('Gain 1 Rune', { runes: 1 }),
+  growmites: {},
+  'kythis-rebel-godling': everyTurn({ gems: 1 }),
+  'nothing-man': trophy('Gain a Soul Gem', { gems: 1 }),
+  // Honor only: the rest targets opponents.
+  'acidic-crawler': {},
+
+  // Immortal Heroes: Events
+  annihilation: trophy('Gain 1 Power', { power: 1 }),
+  'cosmic-protocol': {
+    trophy: { label: 'Pay 2 Runes less for your next Mechana Construct', steps: always({ do: 'discount', runes: 2, on: 'mechana' }) },
+  },
+  'moment-of-clarity': {
+    trophy: {
+      label: 'Banish a card in your Hand to acquire a Mystic',
+      available: (state) => state.hand.length > 0,
+      steps: always({
+        do: 'banish',
+        from: 'hand',
+        optional: false,
+        then: [{ do: 'takeFree', types: ['hero'], only: 'mystic', from: 'piles', to: 'hand', optional: false }],
+      }),
+    },
+  },
+  'souls-unbound': {
+    trophy: {
+      label: 'Discard a card to gain a Soul Gem',
+      available: (state) => state.hand.length > 0,
+      steps: always({ do: 'discardToDraw', draw: 0, gems: 1 }),
+    },
+  },
+  'the-great-eclipse': { trophy: { label: 'Name a Hero to make it Lifebound this turn', steps: always({ do: 'nameLifebound' }) } },
+  'new-event': {},
+
+  // Immortal Heroes: Soul Gems. Most say the same as the Hero with their name.
+  ...Object.fromEntries(
+    [
+      'arbiter-of-fate', 'arha-initiate', 'arha-templar', 'ascetic-of-the-lidless-eye', 'askara-of-fate', 'avatar-golem', 'demon-slayer',
+      'dimension-diver', 'great-omen-raven', 'landtalker', 'lifebound-initiate', 'master-dhartha', 'reactor-monk', 'seer-of-the-forked-path',
+      'shade-of-the-black-watch', 'spike-vixen', 'void-initiate', 'wolf-shaman',
+    ].map((id): [string, CardEffect] => [
+      `gem-${id}`,
+      { steps: (state, source, neighbors) => EFFECTS[id]!.steps!(state, source, neighbors) },
+    ]),
+  ),
+  'gem-druids-of-the-stone-circle': { steps: heroToDeck(3) },
+  'gem-mechana-initiate': {
+    steps: (_state, source) => [
+      {
+        do: 'chooseOne',
+        card: source,
+        choices: [
+          { label: 'Gain 1 Rune', steps: [{ do: 'gain', runes: 1 }] },
+          { label: 'Gain 1 Power', steps: [{ do: 'gain', power: 1 }] },
+        ],
+      },
+    ],
+  },
+  // Unlike the Hero, it only looks back.
+  'gem-runic-lycanthrope': { steps: (state) => [{ do: 'gain', runes: 2, power: playedLifebound(state) ? 2 : 0 }] },
 };

@@ -3,7 +3,7 @@
 Two things for the *Ascension* deckbuilding game:
 
 - **A solo browser game** with the Fourth Edition, Return of the Fallen, Storm of Souls and Eternal cards (version 0.4)
-- **Card data:** 1,188 card entries across 26 sets, theme packs and promos
+- **Card data:** 1,189 card entries across 26 sets, theme packs and promos
 
 ## Files
 
@@ -52,9 +52,9 @@ The `Confidence` column shows which applies:
 |---|---|
 | Scan of the printed card | 549 |
 | Scan of a later printing | 53 |
-| Two or more typed sources agree | 390 |
-| One typed source only | 192 |
-| Sources conflict | 4 |
+| Two or more typed sources agree | 391 |
+| One typed source only | 193 |
+| Sources conflict | 3 |
 
 ## Reading the columns
 

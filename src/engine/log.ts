@@ -11,7 +11,9 @@ export type LogEvent =
   | { type: 'event' | 'destroy' | 'trophy' | 'under' | 'fromVoid'; card: CardId }
   /** The current Event did something for the player. to: the card it did it to, if any. */
   | { type: 'eventEffect'; card: CardId; to?: CardId }
-  | { type: 'discard' | 'copy' | 'toHand' | 'toDeck' | 'name' | 'reveal' | 'fate' | 'toBottom'; card: CardId }
+  /** A Soul Gem the player gained, and one they used. */
+  | { type: 'gainGem' | 'useGem'; card: CardId }
+  | { type: 'discard' | 'copy' | 'toHand' | 'toDeck' | 'toPlay' | 'name' | 'reveal' | 'fate' | 'toBottom'; card: CardId }
   /** What the Nemesis does: discard from the row, reveal the trigger, make the player lose cards. */
   | { type: 'nemesisDiscard' | 'trigger' | 'lose'; card: CardId }
   /** side: who gains it. */
@@ -19,7 +21,7 @@ export type LogEvent =
   | { type: 'extraTurn' }
   | { type: 'honor'; side: Side; amount: number }
   | { type: 'draw'; amount: number }
-  | { type: 'reshuffle'; what: 'deck' | 'center deck' }
+  | { type: 'reshuffle'; what: 'deck' | 'center deck' | 'Soul Gems' | 'Events' }
   | { type: 'end'; result: GameResult };
 export type LogEntry = LogEvent & { turn: number };
 
@@ -56,6 +58,10 @@ export function describeLog(state: GameState, entry: LogEntry): string {
       return `New Event: ${name(entry.card)}`;
     case 'eventEffect':
       return `Event effect: ${name(entry.card)}`;
+    case 'gainGem':
+      return `You gained the Soul Gem ${name(entry.card)}`;
+    case 'useGem':
+      return `You used the Soul Gem ${name(entry.card)}`;
     case 'destroy':
       return `You destroyed ${name(entry.card)}`;
     case 'trophy':
@@ -70,6 +76,8 @@ export function describeLog(state: GameState, entry: LogEntry): string {
       return `You put ${name(entry.card)} into your Hand`;
     case 'toDeck':
       return `You put ${name(entry.card)} on top of your Deck`;
+    case 'toPlay':
+      return `You put ${name(entry.card)} into play`;
     case 'toBottom':
       return `You put ${name(entry.card)} on the bottom of the Center Deck`;
     case 'name':
@@ -95,7 +103,7 @@ export function describeLog(state: GameState, entry: LogEntry): string {
     case 'draw':
       return `You drew ${entry.amount} card${entry.amount === 1 ? '' : 's'}`;
     case 'reshuffle':
-      return `${entry.what === 'deck' ? 'Your Deck' : 'The Center Deck'} was reshuffled`;
+      return { deck: 'Your Deck was reshuffled', 'center deck': 'The Center Deck was reshuffled', 'Soul Gems': 'The Soul Gems were reshuffled', Events: 'The Events were reshuffled' }[entry.what];
     case 'end':
       return `Game over: you ${entry.result.player}, ${opponent} ${entry.result.opponent}. ${
         entry.result.winner === 'player' ? 'You win!' : `${capital(opponent)} wins.`

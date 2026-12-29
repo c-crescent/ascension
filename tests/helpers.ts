@@ -1,17 +1,20 @@
-import { CARDS } from '../src/data/cards.generated.ts';
 import type { Action } from '../src/engine/game.ts';
 import { applyAction, newGame } from '../src/engine/game.ts';
 import type { SetId } from '../src/data/types.ts';
-import { printing } from '../src/engine/state.ts';
+import { definition } from '../src/engine/state.ts';
 import type { CardId, GameState } from '../src/engine/state.ts';
 
 export const WITH_FALLEN: readonly SetId[] = ['fourth-edition', 'return-of-the-fallen'];
 export const WITH_STORM: readonly SetId[] = ['fourth-edition', 'storm-of-souls'];
+export const WITH_IMMORTAL: readonly SetId[] = ['storm-of-souls', 'immortal-heroes'];
 export const WITH_ETERNAL: readonly SetId[] = ['fourth-edition', 'eternal'];
 
-type Zone = 'deck' | 'hand' | 'played' | 'constructs' | 'discard' | 'trophies' | 'void' | 'opponentCards' | 'opponentDiscard';
-/** Card names by definition ID. For decks, the last one is the top card. */
-type Layout = Partial<Record<Zone | 'row' | 'centerDeck', string[]>> &
+type Zone = 'deck' | 'hand' | 'played' | 'constructs' | 'discard' | 'trophies' | 'void' | 'opponentCards' | 'opponentDiscard' | 'gems' | 'spentGems' | 'spentEvents';
+/**
+ * Card names by definition ID. For decks, the last one is the top card. The Soul Gems and Events not named
+ * are under those in gemPile and eventPile. Giving eventPile turns the Event pile on.
+ */
+type Layout = Partial<Record<Zone | 'row' | 'centerDeck' | 'gemPile' | 'eventPile', string[]>> &
   /** Cards under each Construct in play, by its name. */
   { event?: string; under?: Record<string, string[]> } &
   Partial<Pick<GameState, 'mode' | 'sets' | 'runes' | 'mechanaRunes' | 'power' | 'honorPool' | 'honorTokens'>>;
@@ -23,7 +26,7 @@ const DEFAULT_ROW = ['mephit', 'mephit', 'mephit', 'demon-slayer', 'demon-slayer
  * or to Samael's cards if centerDeck is given. Other starter cards go to the box.
  */
 export function arrange(layout: Layout): GameState {
-  const state = newGame(1, layout.mode, undefined, layout.sets);
+  const state = newGame(1, layout.mode, undefined, layout.sets, layout.eventPile !== undefined);
   const free = new Map<string, CardId[]>();
   state.cards.forEach((id, card) => free.set(id, [...(free.get(id) ?? []), card]));
   const take = (ids: string[] = []) =>
@@ -33,7 +36,7 @@ export function arrange(layout: Layout): GameState {
       return card;
     });
 
-  for (const zone of ['deck', 'hand', 'played', 'constructs', 'discard', 'trophies', 'void', 'opponentCards', 'opponentDiscard'] as const) {
+  for (const zone of ['deck', 'hand', 'played', 'constructs', 'discard', 'trophies', 'void', 'opponentCards', 'opponentDiscard', 'gems', 'spentGems', 'spentEvents'] as const) {
     state[zone] = take(layout[zone]);
   }
   state.event = take(layout.event === undefined ? [] : [layout.event])[0] ?? null;
@@ -44,14 +47,22 @@ export function arrange(layout: Layout): GameState {
   state.row = [...Array<null>(6 - row.length).fill(null), ...row];
   state.centerDeck = take(layout.centerDeck);
   state.box = [];
-  for (const def of CARDS) {
-    if (!state.sets.includes(def.set) || printing(def.id, state.sets) !== def) continue;
-    const rest = free.get(def.id)!;
+  state.gemPile = [];
+  if (state.eventPile) state.eventPile = [];
+  const topGems = take(layout.gemPile);
+  const topEvents = take(layout.eventPile);
+  for (const [id, rest] of free) {
+    if (rest.length === 0 && state.piles[id] === undefined) continue;
+    const def = definition(state, state.cards.indexOf(id));
     if (def.pile === 'always') state.piles[def.id] = rest;
     else if (def.pile === 'starter') state.box.push(...rest);
+    else if (def.pile === 'gems') state.gemPile.push(...rest);
+    else if (state.eventPile && def.type === 'event' && def.pile === 'center') state.eventPile.push(...rest);
     else if (layout.centerDeck) state.opponentCards.push(...rest);
     else state.centerDeck.push(...rest);
   }
+  state.gemPile.push(...topGems);
+  state.eventPile?.push(...topEvents);
   state.runes = layout.runes ?? 0;
   state.mechanaRunes = layout.mechanaRunes ?? 0;
   state.power = layout.power ?? 0;
@@ -75,7 +86,7 @@ export function act(
   const places = {
     playCard: state.hand,
     useConstruct: state.constructs,
-    useCard: [...state.trophies, ...state.traders],
+    useCard: [...state.gems, ...state.trophies, ...state.traders],
     acquire: [...state.row, state.piles[id]?.at(-1)],
     defeat: [...state.row, state.piles[id]?.at(-1)],
   }[type];
@@ -119,4 +130,9 @@ export const allCards = (state: GameState): CardId[] =>
     state.event === null ? [] : [state.event],
     state.opponentCards,
     state.opponentDiscard,
+    state.eventPile ?? [],
+    state.spentEvents,
+    state.gemPile,
+    state.gems,
+    state.spentGems,
   ].flat();

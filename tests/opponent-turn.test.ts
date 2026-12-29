@@ -140,7 +140,7 @@ describe('with Return of the Fallen', () => {
 
   it("goes on with the opponent's turn once Dhartha's Retreat is answered, and replays it", () => {
     const start = at(['shadow-star', 'muramasa', 'snapdragon', 'mephit'], { mode: 'nemesis', constructs: ['dharthas-retreat'] });
-    let session: Session = { seed: 1, mode: 'nemesis', honorPool: 50, sets: WITH_FALLEN, actions: [], states: [start] };
+    let session: Session = { seed: 1, mode: 'nemesis', honorPool: 50, sets: WITH_FALLEN, eventPile: false, actions: [], states: [start] };
     session = perform(session, { type: 'endTurn' });
     expect(opponentFrames(start, current(session))).toHaveLength(1);
     expect(current(session).pending!.step.do).toBe('chooseOne');

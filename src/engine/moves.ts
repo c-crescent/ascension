@@ -4,7 +4,7 @@ import { addLog, logEventEffect } from './log.ts';
 import type { CardId, GameState } from './state.ts';
 import { definition } from './state.ts';
 import type { Step } from './steps.ts';
-import { currentEvent, dropUnder, gainHonor, refillRow, removeFrom, takeFromRow } from './zones.ts';
+import { currentEvent, dropUnder, gainGems, gainHonor, refillRow, removeFrom, takeFromRow } from './zones.ts';
 
 // These helpers change the state they are given. Only call them on a copy.
 
@@ -31,7 +31,17 @@ export const isMechanaAnyway = (state: GameState, card: CardId): boolean =>
   definition(state, card).faction === 'mechana' || state.allMechana || controls(state, 'hedron-link-device').length > 0;
 
 export const isLifebound = (state: GameState, card: CardId) =>
-  definition(state, card).faction === 'lifebound' || state.alsoLifebound.includes(card);
+  definition(state, card).faction === 'lifebound' ||
+  state.alsoLifebound.includes(card) ||
+  state.lifeboundNames.includes(definition(state, card).id);
+
+/** Pays what waits for another Lifebound Hero. */
+export function unite(state: GameState): void {
+  state.power += state.lifeboundBonus;
+  state.lifeboundBonus = 0;
+  state.steps.push(...state.uniteGains.map((gain): Step => ({ do: 'gain', ...gain })));
+  state.uniteGains = [];
+}
 
 /** In the center row, or in the Void when a card lets the player use it as if it were. */
 const countsAsRow = (state: GameState, card: CardId) => state.row.includes(card) || state.void.includes(card);
@@ -48,7 +58,12 @@ export function powerCost(state: GameState, card: CardId): number {
 
 /** Power to pay for a Monster, after discounts. */
 export const powerPrice = (state: GameState, card: CardId) =>
-  Math.max(0, powerCost(state, card) - (countsAsRow(state, card) ? state.powerDiscount : 0));
+  Math.max(
+    0,
+    powerCost(state, card) -
+      (countsAsRow(state, card) ? state.powerDiscount : 0) -
+      (definition(state, card).trophy ? state.trophyDiscount : 0),
+  );
 
 /** Runes to pay for a Hero or Construct, after discounts. */
 export function runePrice(state: GameState, card: CardId): number {
@@ -96,6 +111,9 @@ export function acquireCard(state: GameState, card: CardId, to: 'discard' | 'dec
   const { id, type, faction } = definition(state, card);
   addLog(state, { type: 'acquire', side: 'player', card });
   state.tookCard = true;
+  // The Event that counts is the one before the row refills.
+  const event = state.event;
+  const isMechana = isMechanaConstruct(state, card);
   if (state.row.includes(card)) {
     takeFromRow(state, card, 'discard');
   } else {
@@ -107,7 +125,6 @@ export function acquireCard(state: GameState, card: CardId, to: 'discard' | 'dec
     (to === 'hand' ? state.hand : state.deck).push(card);
   }
 
-  const isMechana = isMechanaConstruct(state, card);
   if (type === 'construct') state.constructDiscount = 0;
   if (type === 'hero') state.heroDiscount = 0;
   if (isMechana) state.mechanaDiscount = 0;
@@ -116,8 +133,13 @@ export function acquireCard(state: GameState, card: CardId, to: 'discard' | 'dec
       if (useTrigger(state, gargoyle)) gainHonor(state, 'player', 1);
     }
   }
-  if (to === 'discard') offerToMove(state, card, isMechana);
+  offerEvent(state, card, event);
+  if (to === 'discard') offerToMove(state, card, isMechana, event);
 }
+
+/** Where a card that was just acquired can go. play: straight into play, which is not playing it. */
+export type MoveTo = 'hand' | 'deckTop' | 'play';
+export const MOVES_TO: Readonly<Record<MoveTo, string>> = { hand: 'into your Hand', deckTop: 'on top of your Deck', play: 'into play' };
 
 /** Marks a Construct's once-per-turn trigger as used. False if it already was. */
 export function useTrigger(state: GameState, card: CardId): boolean {
@@ -126,9 +148,29 @@ export function useTrigger(state: GameState, card: CardId): boolean {
   return true;
 }
 
+/** What an Event of Immortal Heroes offers when the player acquires a card of its faction. */
+function offerEvent(state: GameState, card: CardId, event: CardId | null): void {
+  if (event === null) return;
+  const { faction } = definition(state, card);
+  const did: Step = { do: 'eventDid', event };
+  switch (definition(state, event).id) {
+    case 'annihilation':
+      if (faction === 'void') state.steps.unshift({ do: 'banish', from: 'handOrDiscard', optional: true, then: [did] });
+      break;
+    case 'moment-of-clarity':
+      if (faction !== 'enlightened') break;
+      state.steps.unshift({
+        do: 'chooseOne',
+        card: event,
+        choices: [{ label: 'Draw a card', steps: [did, { do: 'gain', draw: 1 }] }, { label: "Don't draw", steps: [] }],
+      });
+      break;
+  }
+}
+
 /** Asks whether to move a card that was just acquired, if something of the player's can. */
-function offerToMove(state: GameState, card: CardId, isMechana: boolean): void {
-  type Offer = { do: 'moveAcquired'; card: CardId; by: CardId; to: 'hand' | 'deckTop' };
+function offerToMove(state: GameState, card: CardId, isMechana: boolean, event: CardId | null): void {
+  type Offer = { do: 'moveAcquired'; card: CardId; by: CardId; to: MoveTo };
   const offers: Offer[] = [];
   const add = (by: CardId | undefined, to: Offer['to']) => {
     if (by !== undefined) offers.push({ do: 'moveAcquired', card, by, to });
@@ -140,6 +182,11 @@ function offerToMove(state: GameState, card: CardId, isMechana: boolean): void {
     add(unused('stone-circle'), 'deckTop');
     add(state.heroMovers[0], 'deckTop');
   }
+  if (event !== null) {
+    const { id } = definition(state, event);
+    if (id === 'cosmic-protocol' && isMechana) add(event, 'play');
+    if (id === 'the-great-eclipse' && definition(state, card).faction === 'lifebound') add(event, 'deckTop');
+  }
   if (offers.length < 2) {
     state.steps.unshift(...offers);
     return;
@@ -150,7 +197,7 @@ function offerToMove(state: GameState, card: CardId, isMechana: boolean): void {
     about: 'move',
     choices: [
       ...offers.map((offer) => ({
-        label: `${definition(state, offer.by).name}: ${offer.to === 'hand' ? 'into your Hand' : 'on top of your Deck'}`,
+        label: `${definition(state, offer.by).name}: ${MOVES_TO[offer.to]}`,
         steps: [{ ...offer, do: 'moveNow' as const }],
       })),
       { label: 'Leave it in the Discard Pile', steps: [] },
@@ -158,13 +205,16 @@ function offerToMove(state: GameState, card: CardId, isMechana: boolean): void {
   });
 }
 
-/** Moves a card that was just acquired, using up what allows it. */
-export function moveAcquired(state: GameState, card: CardId, by: CardId, to: 'hand' | 'deckTop'): void {
+/** Moves a card that was just acquired, using up what allows it. An Event can do it every time. */
+export function moveAcquired(state: GameState, card: CardId, by: CardId, to: MoveTo): void {
+  // A reward or a Fate may have moved it in the meantime.
+  if (!state.discard.includes(card)) return;
   removeFrom(state.discard, card);
-  (to === 'hand' ? state.hand : state.deck).push(card);
-  if (state.heroMovers.includes(by)) removeFrom(state.heroMovers, by);
+  ({ hand: state.hand, deckTop: state.deck, play: state.constructs })[to].push(card);
+  if (definition(state, by).type === 'event') addLog(state, { type: 'eventEffect', card: by, to: card });
+  else if (state.heroMovers.includes(by)) removeFrom(state.heroMovers, by);
   else state.used.push(`${by}:trigger`);
-  addLog(state, { type: to === 'hand' ? 'toHand' : 'toDeck', card });
+  addLog(state, { type: ({ hand: 'toHand', deckTop: 'toDeck', play: 'toPlay' } as const)[to], card });
 }
 
 /**
@@ -186,6 +236,8 @@ export function defeatCard(state: GameState, card: CardId, to?: 'centerBottom', 
   // The Event that counts is the one before the row refills, but the reward comes after.
   const wasVoidRising = fromCenter && currentEvent(state) === 'void-rising';
   const extra = isCultOf(state, card) ? 1 : 0;
+  const growmites = id === 'growmites' ? state.trophies.filter((mine) => definition(state, mine).id === id).length : 0;
+  if (trophy) state.trophyDiscount = 0;
 
   if (slot !== -1) {
     takeFromRow(state, card, kept ? 'trophies' : 'void');
@@ -197,7 +249,7 @@ export function defeatCard(state: GameState, card: CardId, to?: 'centerBottom', 
   }
 
   if (extra > 0) logEventEffect(state, 'rise-of-the-cult');
-  gainHonor(state, 'player', (rewardHonor ?? 0) + extra);
+  gainHonor(state, 'player', (rewardHonor ?? 0) + extra + 2 * growmites);
   if (fromCenter) {
     state.rowMonstersDefeated++;
     if (state.rowMonstersDefeated === 1) {
@@ -208,6 +260,8 @@ export function defeatCard(state: GameState, card: CardId, to?: 'centerBottom', 
     state.runes += state.monsterRunes;
     state.monsterRunes = 0;
     state.powerDiscount = 0;
+    gainGems(state, state.monsterGems + controls(state, 'orb-of-nyx').length);
+    state.monsterGems = 0;
     for (const jar of controls(state, 'canopic-jar')) if (useTrigger(state, jar)) state.runes++;
     if (wasVoidRising && !state.used.includes('event:void-rising')) {
       state.used.push('event:void-rising');
@@ -232,6 +286,7 @@ export function defeatCard(state: GameState, card: CardId, to?: 'centerBottom', 
 export function banishTrophy(state: GameState, card: CardId): void {
   const { id, pile } = definition(state, card);
   removeFrom(state.trophies, card);
+  delete state.wishes[card];
   (pile === 'always' ? state.piles[id]! : state.void).push(card);
   addLog(state, { type: 'trophy', card });
   refillRow(state);
@@ -280,7 +335,11 @@ export function neighborsOf(state: GameState, card: CardId): CardId[] {
   return [state.row[slot - 1], state.row[slot + 1]].filter((other) => other != null);
 }
 
-export const canBanish = (state: GameState, card: CardId) => !EFFECTS[definition(state, card).id]?.unbanishable;
+export function canBanish(state: GameState, card: CardId): boolean {
+  const { id, type } = definition(state, card);
+  if (type === 'monster' && state.row.includes(card) && currentEvent(state) === 'souls-unbound') return false;
+  return !EFFECTS[id]?.unbanishable;
+}
 
 /** Banishes a card from the row, or from any zone the player owns. */
 export function banishCard(state: GameState, card: CardId, by?: CardId): void {

@@ -29,26 +29,31 @@ export function problem(state: GameState, honorPool = 50): string | null {
   if (state.sets.length > 1 && [state.deck, state.hand, state.played, state.discard, state.opponentCards].flat().some(isEvent)) return 'someone owns an Event';
   if (Object.keys(state.under).some((card) => !state.constructs.includes(Number(card)))) return 'cards are under a Construct that left play';
   if (names(state, state.trophies).filter((id) => id === 'fanatic').length > 1) return 'the player has two Fanatics';
-  if (center.some((card) => definition(state, card).pile !== 'center')) return 'a wrong card is in the center';
+  if (center.some((card) => !['center', 'newEvent'].includes(definition(state, card).pile))) return 'a wrong card is in the center';
+  if (state.eventPile && center.some((card) => isEvent(card) && definition(state, card).id !== 'new-event')) return 'an Event is not in its pile';
+  if ([state.gemPile, state.gems, state.spentGems].flat().some((card) => definition(state, card).pile !== 'gems')) return 'a wrong card is with the Soul Gems';
+  if (state.gems.length > 0 && state.result !== null) return 'a Soul Gem was kept';
+  if (Object.entries(state.wishes).some(([card, left]) => left < 1 || !state.trophies.includes(Number(card)))) return 'Wish counters are wrong';
   const monsters = [state.deck, state.hand, state.played, state.discard].flat().some((card) => definition(state, card).type === 'monster');
   if (monsters && !names(state, state.trophies).includes('samael-the-fallen')) return 'the player owns a Monster without Samael the Fallen';
   return null;
 }
 
 /** Plays 1,000 random games, checking the table after every move. */
-export function playThousand(mode: OpponentMode, sets: readonly SetId[]): void {
+export function playThousand(mode: OpponentMode, sets: readonly SetId[], eventPile = false): void {
   const seen = new Set<string>();
   for (let seed = 0; seed < 1000; seed++) {
     let move = 0;
     // Some long games, so the most expensive cards turn up too.
-    const honorPool = sets.length > 1 && seed % (sets.length > 2 ? 5 : 10) === 2 ? 200 : 50;
+    const honorPool = sets.length > 1 && seed % (sets.length > 2 || eventPile ? 5 : 10) === 2 ? 200 : 50;
     const { state } = playRandomGame(seed, STYLES[seed % 3]!, (current, action) => {
       move++;
       const found = problem(current, honorPool);
       if (found) throw new Error(`Seed ${seed}, move ${move} (${JSON.stringify(action)}): ${found}`);
-    }, mode, honorPool, sets);
+    }, mode, honorPool, sets, eventPile);
     expect(state.result).not.toBeNull();
     for (const entry of state.log) {
+      if (entry.type === 'useGem') seen.add(definition(state, entry.card).id);
       if ('card' in entry && 'side' in entry && entry.side === 'player' && entry.type !== 'acquire') {
         seen.add(definition(state, entry.card).id);
       }

@@ -355,8 +355,8 @@ describe('free Construct effects', () => {
   it('leave only effects with a cost for the player to use', () => {
     const manual = Object.entries(EFFECTS).filter(([, effect]) => effect.abilities);
     expect(manual.map(([id]) => id).sort()).toEqual([
-      'autobuilder-5-0', 'black-hole', 'cog-maw', 'dream-machine', 'dreamers-glass', 'plasma-cannon', 'project-alpha', 'reclamax',
-      'serpentcall', 'tablet-of-times-dawn', 'treasures-of-the-study', 'yggdrasil-staff',
+      'autobuilder-5-0', 'beast-staff', 'black-hole', 'cog-maw', 'dream-machine', 'dreamers-glass', 'plasma-cannon', 'project-alpha', 'reclamax',
+      'serpentcall', 'spark-sprayer', 'tablet-of-times-dawn', 'the-world-tree', 'treasures-of-the-study', 'yggdrasil-staff',
     ]);
   });
 });
