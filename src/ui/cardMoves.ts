@@ -3,7 +3,7 @@ import type { CardId, GameState } from '../engine/state.ts';
 
 /** Where a card can be. "always" is a pile beside the center row; "box" is out of the game. */
 export type Place =
-  | 'deck' | 'hand' | 'played' | 'constructs' | 'discard'
+  | 'deck' | 'hand' | 'played' | 'constructs' | 'discard' | 'trophies'
   | 'centerDeck' | 'row' | 'void' | 'always' | 'box'
   | 'opponentCards' | 'opponentDiscard';
 
@@ -35,7 +35,7 @@ export interface CardMove {
 }
 
 const ZONES = [
-  'deck', 'hand', 'played', 'constructs', 'discard', 'centerDeck', 'void', 'box', 'opponentCards', 'opponentDiscard',
+  'deck', 'hand', 'played', 'constructs', 'discard', 'trophies', 'centerDeck', 'void', 'box', 'opponentCards', 'opponentDiscard',
 ] as const;
 
 /** The place of every card. */
@@ -69,6 +69,9 @@ export function cardMoves(before: GameState, after: GameState, action: Action): 
       from = next;
     };
 
+    /** Not the player's yet, so it is acquired and not drawn or discarded. */
+    const isFromSupply = () => ['row', 'always', 'void', 'centerDeck'].includes(from);
+
     // Ending a turn discards everything first, even cards that are drawn again at once.
     if (action.type === 'endTurn' && (from === 'hand' || from === 'played')) add('discard', 'discard');
     if (from === to) {
@@ -81,13 +84,15 @@ export function cardMoves(before: GameState, after: GameState, action: Action): 
       case 'constructs':
         return add('play', to); // Straight from the deck if Play all drew it on the way.
       case 'hand':
-        if (logged(card, 'toHand') || from === 'row' || from === 'always') return add('acquire', 'hand');
+        if (logged(card, 'toHand') || isFromSupply()) return add('acquire', 'hand');
         if (from === 'discard') add('reshuffle', 'deck');
         return add('draw', 'hand');
       case 'deck':
-        return add(from === 'row' || from === 'always' ? 'acquire' : 'reshuffle', 'deck');
+        return add(isFromSupply() || logged(card, 'toDeck') ? 'acquire' : 'reshuffle', 'deck');
+      case 'trophies':
+        return add('acquire', 'trophies');
       case 'discard':
-        if (from === 'row' || from === 'always') return add('acquire', 'discard');
+        if (isFromSupply()) return add('acquire', 'discard');
         return add(logged(card, 'lose') ? 'lose' : 'discard', 'discard');
       case 'row':
         if (from !== 'centerDeck') add('recycle', 'centerDeck');

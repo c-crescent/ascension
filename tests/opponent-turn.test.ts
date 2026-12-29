@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { playRandomGame } from '../scripts/random-player.ts';
+import { ALL_SETS, BASE_SETS } from '../src/data/sets.ts';
 import { newGame, positionAtTrigger } from '../src/engine/game.ts';
 import type { GameState } from '../src/engine/state.ts';
+import type { Session } from '../src/session.ts';
 import { current, perform, startSession } from '../src/session.ts';
 import { cardMoves, placesOf } from '../src/ui/cardMoves.ts';
 import { opponentFrames, replayFrames } from '../src/ui/opponentTurn.ts';
-import { describeReveal } from '../src/ui/text.ts';
+import { describeReveal, opponentSummary } from '../src/ui/text.ts';
 import { arrange, endTurn } from './helpers.ts';
 
 it.each(['nemesis', 'nemesis-hard'] as const)('stops at the trigger on the way to the real result, against %s', (mode) => {
   let stops = 0;
   for (let seed = 0; seed < 60; seed++) {
-    let before = newGame(seed, mode, 200);
+    const sets = seed % 2 ? ALL_SETS : BASE_SETS;
+    let before = newGame(seed, mode, 200, sets);
     playRandomGame(seed, 'saver', (after, action) => {
       const at = positionAtTrigger(before, action);
       if (at) {
@@ -29,7 +32,7 @@ it.each(['nemesis', 'nemesis-hard'] as const)('stops at the trigger on the way t
         expect(lines.join(' ')).not.toMatch(/undefined|NaN|: \.|: ,/);
       }
       before = after;
-    }, mode, 200);
+    }, mode, 200, sets);
   }
   expect(stops).toBeGreaterThan(500);
 }, 60_000);
@@ -110,4 +113,44 @@ it('replays the last turn that ended, with the broken tie', () => {
     }
   }
   throw new Error('No tie found');
+});
+
+describe('with Return of the Fallen', () => {
+  const QUIET = ['wolf-shaman', 'arha-initiate', 'spike-vixen', 'demon-slayer', 'landtalker', 'tormented-soul'];
+  const at = (centerDeck: string[], more: Partial<Parameters<typeof arrange>[0]> = {}) =>
+    arrange({ sets: ALL_SETS, row: QUIET, deck: Array(9).fill('mystic'), centerDeck, ...more });
+
+  it("stops at Ravenous Gorph before its Fate, on Samael's turn", () => {
+    const start = at(['shadow-star', 'ravenous-gorph']);
+    const frames = opponentFrames(start, endTurn(start));
+    expect(frames).toHaveLength(3);
+    const [stop, , end] = frames;
+    expect(stop!.state.row[1]).toBe(frames[1]!.fate); // One more card came in after it.
+    expect(stop!.state.row).not.toEqual(end!.state.row);
+    expect(opponentSummary(end!.state)).toMatch(/ Ravenous Gorph banished .+\.$/);
+  });
+
+  it("reads the Nemesis's trigger first, then stops at the Fate", () => {
+    // Gorph is the trigger: a Monster, so it defeats the only one left, which is Gorph itself.
+    const start = at(['shadow-star', 'mephit', 'ravenous-gorph', 'muramasa'], { mode: 'nemesis' });
+    const frames = opponentFrames(start, endTurn(start));
+    expect(frames[1]!.reveal!.card.id).toBe('ravenous-gorph');
+    expect(frames.at(-1)!.state.log.map(({ type }) => type)).toContain('fate');
+  });
+
+  it("goes on with the opponent's turn once Dhartha's Retreat is answered, and replays it", () => {
+    const start = at(['shadow-star', 'muramasa', 'snapdragon', 'mephit'], { mode: 'nemesis', constructs: ['dharthas-retreat'] });
+    let session: Session = { seed: 1, mode: 'nemesis', honorPool: 50, sets: ALL_SETS, actions: [], states: [start] };
+    session = perform(session, { type: 'endTurn' });
+    expect(opponentFrames(start, current(session))).toHaveLength(1);
+    expect(current(session).pending!.step.do).toBe('chooseOne');
+    const asked = current(session);
+    session = perform(session, { type: 'pick', option: 0 });
+    const frames = opponentFrames(asked, current(session), { type: 'pick', option: 0 });
+    expect(frames[1]!.reveal).toBeDefined();
+    expect(replayFrames(session)).toHaveLength(1 + 1 + frames.length);
+    // The next turn's own moves are not part of the replay.
+    const later = perform(session, { type: 'playCard', card: current(session).hand[0]! });
+    expect(replayFrames(later)).toEqual(replayFrames(session));
+  });
 });

@@ -52,7 +52,7 @@ function promptFor(state: GameState, { step, optional }: PendingChoice): Prompt 
       }
       const isMonster = step.types[0] === 'monster';
       const limit =
-        step.maxCost === undefined ? '' : ` that costs ${step.maxCost} ${isMonster ? 'Power' : 'Runes'} or less`;
+        step.maxCost === undefined ? '' : ` that costs ${isMonster ? `${step.maxCost} Power` : plural(step.maxCost, 'Rune')} or less`;
       const what = `${isMonster ? 'Defeat a Monster' : `Acquire a ${step.types.map(capital).join(' or ')}`}${from}${limit} for free.`;
       return { text: step.to === 'deckTop' ? `${what} It goes on top of your Deck.` : what, skip };
     }

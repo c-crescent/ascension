@@ -30,7 +30,9 @@ function Rules({ text }: { text: string }) {
 function sizeOf({ text }: CardDef): string {
   if (text.length <= 8) return 'tiny';
   if (text.length <= 45) return 'short';
-  return text.length <= 85 ? 'medium' : 'long';
+  if (text.length <= 80) return 'medium';
+  if (text.length <= 160) return 'long';
+  return text.length <= 250 ? 'longer' : 'longest';
 }
 
 export function printedCost(card: CardDef): number | null {

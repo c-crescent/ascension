@@ -1,11 +1,11 @@
 import type { Action } from '../engine/game.ts';
-import { positionAtTrigger } from '../engine/game.ts';
-import type { GameState } from '../engine/state.ts';
+import { positionAtFate, positionAtTrigger } from '../engine/game.ts';
+import type { CardId, GameState } from '../engine/state.ts';
 import type { Session } from '../session.ts';
 import type { Reveal } from './text.ts';
 import { describeReveal } from './text.ts';
 
-/** One position in the showing of an opponent's turn. */
+/** One position in the showing of a move that has several parts, such as the opponent's turn. */
 export interface Frame {
   state: GameState;
   /** What led here from the frame before, to animate it. Null to change at once. */
@@ -14,26 +14,41 @@ export interface Frame {
   wait: number;
   /** The trigger card, shown large with what it does. */
   reveal?: Reveal;
+  /** The card whose Fate is about to happen. */
+  fate?: CardId;
 }
 
 /** Long enough to read the trigger card's two or three lines. */
 const READ = 3000;
 const PAUSE = 500;
-/** What the opponent does after its trigger is not the end of the player's turn. */
-const OPPONENT_ACTS: Action = { type: 'choose', card: null };
+/** Long enough to see which card's Fate it is. */
+const FATE = 1000;
+/** What happens after a stop is not the end of the player's turn. */
+const CONTINUE: Action = { type: 'choose', card: null };
 
 /**
- * What an action leads to, with a stop at the Nemesis's trigger card if it acts. Samael's turn needs
- * no stop. The action is ending a turn, or a choice that comes between that and the next turn.
+ * What an action leads to, with a stop at the Nemesis's trigger card if it acts, and at a Fate that
+ * banishes cards by itself. Samael's turn needs no stop.
  */
 export function opponentFrames(before: GameState, after: GameState, action: Action = { type: 'endTurn' }): Frame[] {
   const wait = after.pending ? 2 * PAUSE : PAUSE;
   const trigger = positionAtTrigger(before, action);
-  if (trigger === null) return [{ state: after, action, wait }];
+  if (trigger === null) return fateFrames(before, after, action, action, wait);
   return [
     { state: trigger, action, wait: 0 },
     { state: trigger, action: null, wait: READ, reveal: describeReveal(trigger, after) },
-    { state: after, action: OPPONENT_ACTS, wait },
+    ...fateFrames(before, after, action, CONTINUE, wait),
+  ];
+}
+
+/** The end of an action, with a stop before a Fate that banishes cards by itself. */
+function fateFrames(before: GameState, after: GameState, action: Action, shownAs: Action, wait: number): Frame[] {
+  const fate = positionAtFate(before, action);
+  if (fate === null) return [{ state: after, action: shownAs, wait }];
+  return [
+    { state: fate.state, action: shownAs, wait: 0 },
+    { state: fate.state, action: null, wait: FATE, fate: fate.card },
+    { state: after, action: CONTINUE, wait },
   ];
 }
 

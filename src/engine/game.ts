@@ -233,6 +233,22 @@ export function positionAtTrigger(state: GameState, action: Action): GameState |
   return next;
 }
 
+/**
+ * The position in the middle of an action when the first Fate that moves other cards is about to
+ * happen, and the card whose Fate it is. Null if there is none. Only for showing it.
+ */
+export function positionAtFate(state: GameState, action: Action): { state: GameState; card: CardId } | null {
+  if (whyIllegal(state, action) !== null) return null;
+  const next = cloneState(state);
+  start(next, action);
+  runSteps(next, 'banishNeighbor');
+  const step = next.steps[0];
+  if (next.pending !== null || step?.do !== 'banishNeighbor') return null;
+  next.steps = [];
+  next.fates = [];
+  return { state: next, card: step.by };
+}
+
 /** Returns the state after an action. The given state is not changed. */
 export function applyAction(state: GameState, action: Action): GameState {
   const reason = whyIllegal(state, action);

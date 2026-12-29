@@ -24,7 +24,6 @@ export const HAS_SCANS = import.meta.env?.VITE_SCANS !== 'off';
 const SETTING_KEY = 'ascension-simulator-images';
 
 export function loadImageSetting(): boolean {
-  if (!HAS_SCANS) return false;
   try {
     return localStorage.getItem(SETTING_KEY) !== 'off';
   } catch {

@@ -1,4 +1,6 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { ALL_SETS } from '../src/data/sets.ts';
+import type { GameState } from '../src/engine/state.ts';
 import { act, arrange, choose, endTurn } from './helpers.ts';
 import { describePrompt, logLines, opponentSummary } from '../src/ui/text.ts';
 
@@ -57,4 +59,49 @@ it('counts repeats in the log, but keeps separate events apart', () => {
     ['You drew 1 card', 1],
     ['You played Apprentice', 1],
   ]);
+});
+
+describe('Return of the Fallen', () => {
+  const start = (layout: Parameters<typeof arrange>[0]) =>
+    arrange({ sets: ALL_SETS, row: ['wolf-shaman', 'arha-initiate', 'spike-vixen', 'demon-slayer', 'landtalker', 'tormented-soul'], centerDeck: [], deck: ['mystic', 'militia'], power: 9, ...layout });
+  const prompt = (state: GameState) => describePrompt(state, state.pending!);
+  const played = (id: string, layout: Parameters<typeof arrange>[0] = {}) =>
+    act(start({ ...layout, hand: [id, 'apprentice'] }), 'playCard', id);
+
+  it.each([
+    ['adayu-the-chosen', {}, 'Acquire or defeat any card in the Center Row for free.'],
+    ['arha-sensei', {}, 'Banish a card from your Hand.'],
+    ['eternal-askara', {}, 'Banish a card from the Center Row. A Monster gives you 3 Honor.'],
+    ['great-omen-raven', {}, 'Name a card in your Deck. If the top card matches, you gain 3 Honor.'],
+    ['hectic-scribe', {}, 'Discard a card.'],
+    ['lunar-stag', {}, 'Lunar Stag: choose one.'],
+    ['sadranis-dark-emissary', { void: ['mephit'] }, 'You may defeat a Monster in the Void, at its normal cost.'],
+  ] as const)('explains the choice for %s', (id, layout, text) => {
+    expect(prompt(played(id, layout as object)).text).toBe(text);
+  });
+
+  it('explains the rest', () => {
+    const sensei = choose(played('arha-sensei'), 'apprentice');
+    expect(prompt(sensei).text).toBe('Acquire a Mystic or Heavy Infantry for free. It goes into your Hand.');
+    const use = (id: string, more: object) => prompt(act(start({ constructs: [id], runes: 9, ...more }), 'useConstruct', id)).text;
+    expect(use('serpentcall', { void: ['wolf-shaman'] })).toBe('Acquire a Hero in the Void, at its normal cost.');
+    expect(use('reclamax', { void: ['hedron-cannon'] })).toBe('Acquire a Mechana Construct in the Void, at its normal cost.');
+    expect(use('project-alpha', {})).toBe('Acquire a Hero or Construct that costs 1 Rune or less for free.');
+    const circle = act(start({ constructs: ['stone-circle'], runes: 9 }), 'acquire', 'wolf-shaman');
+    expect(prompt(circle)).toEqual({ text: 'Stone Circle: put Wolf Shaman on top of your Deck?', skip: 'Leave it in the Discard Pile' });
+    const kept = act(start({ trophies: ['samael-the-fallen'] }), 'defeat', 'tormented-soul');
+    expect(prompt(kept).text).toBe('You defeated Tormented Soul. Where does it go?');
+    const retreat = endTurn(start({ constructs: ['dharthas-retreat'] }));
+    expect(prompt(retreat).text).toBe("Dhartha's Retreat: you took no card this turn. Draw 2 more cards?");
+  });
+
+  it.each([
+    ['arbiter-of-fate', 'Fate of Arbiter of Fate: You may banish a card from your Hand or Discard Pile.'],
+    ['askara-of-fate', 'Fate of Askara of Fate: You may draw a card.'],
+    ['reclamax', 'Fate of Reclamax: You may put a Construct from your Discard Pile into your Hand.'],
+    ['stone-circle', 'Fate of Stone Circle: You may acquire a Mystic for free. It goes on top of your Deck.'],
+  ])('says whose Fate is asking: %s', (id, text) => {
+    const asked = act(start({ centerDeck: [id], discard: ['muramasa'] }), 'defeat', 'tormented-soul');
+    expect(prompt(asked).text).toBe(text);
+  });
 });
