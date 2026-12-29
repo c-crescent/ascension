@@ -90,13 +90,18 @@ turn's end against Samael takes about 2.2 seconds, and a single move up to about
 
 - Draws, plays, purchases, defeats, banishes, discards, reshuffles, lost cards, row slides and new row
   cards all move. Runes, Power and your own Honor light up when they change.
+- The Cultist swells red and collapses, then is back. Copying a Hero sends its card, glowing purple, to
+  the card that copies it, and what it does follows.
+- Constructs and played cards keep their size and scroll when there are many (`Strip.tsx`). The strips
+  and the pile carousels share `scroller.ts`. An arrow lights up if usable cards are out of sight there.
 - New cards, in the hand or the row, stay hidden until everything before them has finished.
 - Any click or key finishes everything at once and still counts. A click on a moving card counts for
   that card. Undo is instant.
 - **Animations** in the top bar: Normal, Fast (half the time) or Off. It starts as Off if the device
   asks for less motion.
-- The card back is a simple one drawn for this project. The scan site has no card back. The rulebook
-  pictures the official one (page 2), but small and blurry.
+- The card back (`card-back.svg`) and the whirls (`Vortex.tsx`) were drawn for this project. The whirls
+  stop when Animations is Off.
+- A discard pile shows its newest card once that card has landed.
 
 **Done when** every move in the table is animated, and one full game per opponent with animations on
 ends in exactly the same position as with them off.

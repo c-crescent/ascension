@@ -23,7 +23,7 @@ the publisher, so please don't put the game on a public website.
 
 | Opponent | Each turn it |
 |---|---|
-| **Samael** | takes the two rightmost center row cards. These are the official solo rules |
+| **Samael** | takes the two rightmost Center Row cards. These are the official solo rules |
 | **Nemesis** | discards the two rightmost cards, then the newest card in the row decides what it does |
 | **Nemesis, hard mode** | does the same, but can also steal your Honor tokens |
 
@@ -42,7 +42,7 @@ If it has nothing to take, it gains 5 Honor instead. If cards are tied, you may 
 which one it takes.
 
 The **Honor Pool** can be 50, 100, 150 or 200. The solo rule is 50; bigger pools make longer
-games, and usually easier ones because your deck has more time to grow.
+games, and usually easier ones because your Deck has more time to grow.
 
 The **seed** is optional. The same seed and settings give the same shuffle, so you can replay a
 game or share it.
@@ -51,18 +51,18 @@ game or share it.
 
 You can do these in any order, as often as you like. Cards you can use have a gold border.
 
-- **Play a card** from your hand by clicking it. Heroes give their effect at once. Constructs stay
+- **Play a card** from your Hand by clicking it. Heroes give their effect at once. Constructs stay
   in play.
 - **Constructs work by themselves.** Free effects happen at the start of each turn, or as soon as you
   meet their condition. If an effect costs something, the Construct gets a gold border
   when you can use it: click the card. It works once per turn.
-- **Acquire** a Hero or Construct with Runes. It goes to your discard pile, so you draw it later.
+- **Acquire** a Hero or Construct with Runes. It goes to your Discard Pile, so you draw it later.
 - **Defeat** a Monster with Power to gain its reward.
 - **Mystic, Heavy Infantry and Cultist** are always available, at the top left.
 
 **Play all** plays your whole hand and stops if a card needs a choice.
 
-**End turn** discards your hand and played Heroes, draws 5 new cards, and lets your opponent act.
+**End turn** discards your Hand and played Heroes, draws 5 new cards, and lets your opponent act.
 Unspent Runes and Power are lost. If you can still do something useful, the button asks
 **End anyway?** Click it again to confirm.
 
@@ -72,22 +72,25 @@ you may skip have a button for it.
 ## What the screen shows
 
 - **"Next" label:** the two cards your opponent takes or discards next.
-- **Line above your hand:** what your opponent just did, or what you need to choose.
-- **Your Constructs** are on the left above your hand, and the Heroes you played are on the right.
+- **Line above your Hand:** what your opponent just did, or what you need to choose.
+- **Your Constructs** are on the left above your Hand, and the Heroes you played are on the right.
 - **Gold star at the bottom of a card:** the Honor it gives you at the end of the game.
 - **For Mechana Constructs:** Runes from cards like Watchmaker's Altar. They are spent first.
-- **Samael's pool** (or the Nemesis's) holds the cards your opponent owns, and **the Void** the cards
+- **Samael's Pool** (or Nemesis' Pool) holds the cards your opponent owns, and **the Void** the cards
   that were banished or defeated. Click one to scroll through its cards, newest first.
-- **Your deck and discard pile:** click one for a list of names, never in order. The center deck
-  shows only its size.
+- **Your Deck and Discard Pile** are beside your Hand. The Discard Pile shows its newest card. Click
+  one for a list of names, never in order. The Center Deck shows only its size.
 - **Log:** everything that has happened, turn by turn. "×3" means it happened three times in a row.
+
+**Many Constructs or played cards** scroll sideways: use the wheel, drag, swipe, or click the arrows. An
+arrow lights up when a card you can use is out of sight on that side.
 
 **See a card up close:** hover over it, move to it with Tab, or press and hold it on a phone.
 
 **Animations** in the top bar can be Normal, Fast or Off. You never have to wait for them: any click or
 key finishes them at once and still counts.
 
-**The Nemesis's turn** stops for a moment at its trigger card, to explain what it will do. The cards it
+**The Nemesis' turn** stops for a moment at its trigger card, to explain what it will do. The cards it
 will take from the row or from you have a red outline. Any click or key skips to the end. **Replay**, beside the
 summary, shows the opponent's last turn again. With Animations off, you only get the summary.
 
@@ -98,7 +101,7 @@ itself if a picture is missing.
 
 | Key | Action |
 |---|---|
-| 1 – 9 | Play that card from your hand, or choose it when a card asks |
+| 1 – 9 | Play that card from your Hand, or choose it when a card asks |
 | A | Play all |
 | E or Space | End turn. Press again to confirm |
 | R | Undo. Hold for a second to undo the whole turn |

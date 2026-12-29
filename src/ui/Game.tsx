@@ -13,15 +13,18 @@ import type { Session } from '../session.ts';
 import { current, perform, playAll, undo, undoTurn } from '../session.ts';
 import { Card } from './Card.tsx';
 import type { Place } from './cardMoves.ts';
+import { CardText } from './CardText.tsx';
 import { Carousel } from './Carousel.tsx';
 import { opponentFrames, replayFrames } from './opponentTurn.ts';
 import type { Frame } from './opponentTurn.ts';
+import { Strip } from './Strip.tsx';
 import type { Speed } from './motion.tsx';
 import { Count, currentSpeed, finishMotion, listenToFinish, motionOn, prepareMotion, Pulse, scaled, setSpeed, SPEEDS } from './motion.tsx';
 import type { IconName } from './Icon.tsx';
 import { Icon } from './Icon.tsx';
 import { Preview, PreviewContext, usePreviewState } from './preview.tsx';
-import { ImagesOn } from './Scan.tsx';
+import { ImagesOn, Scan } from './Scan.tsx';
+import { Vortex } from './Vortex.tsx';
 import { describePrompt, logLines, opponentSummary } from './text.ts';
 
 function logClass(entry: LogEntry): string {
@@ -47,9 +50,50 @@ function Log({ state }: { state: GameState }) {
   );
 }
 
+/** The newest card of a pile. The one below it shows while the newest is still on its way. */
+function TopCard({ state, cards }: { state: GameState; cards: readonly CardId[] }) {
+  return (
+    <>
+      {cards.slice(-2).map((id) => {
+        const card = definition(state, id);
+        return (
+          <span key={id} class={`top-card ${card.faction ?? card.type}`} data-top={id}>
+            <span class="face">
+              <CardText card={card} />
+              <Scan key={card.id} card={card} />
+            </span>
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+/** How a pile looks: a card back, its newest card, or a whirl for cards that are gone. */
+function PileFace({ state, cards, place, label, count }: {
+  state: GameState;
+  cards: readonly CardId[];
+  place: Place;
+  label: string;
+  count?: ComponentChildren | false;
+}) {
+  const isDeck = place === 'deck' || place === 'centerDeck';
+  const isWhirl = place === 'void' || place === 'opponentCards';
+  return (
+    <>
+      <span class={`art${isWhirl ? ' whirl' : cards.length === 0 ? ' none' : isDeck ? ' card-back' : ''}`} aria-hidden="true">
+        {isWhirl ? <Vortex /> : !isDeck && <TopCard state={state} cards={cards} />}
+      </span>
+      <b>{count || cards.length}</b>
+      <span class="label">{label}</span>
+    </>
+  );
+}
+
 /** A pile on the table. Opens a list of its cards by name, never in deck order. */
-function Pile({ title, state, cards, place }: {
+function Pile({ title, label, state, cards, place }: {
   title: string;
+  label: string;
   state: GameState;
   cards: readonly CardId[];
   place: Place;
@@ -63,7 +107,7 @@ function Pile({ title, state, cards, place }: {
   return (
     <>
       <button type="button" class={`pile ${place}`} data-place={place} onClick={() => dialog.current?.showModal()}>
-        <b>{cards.length}</b> {title}
+        <PileFace state={state} cards={cards} place={place} label={label} />
       </button>
       <dialog
         ref={dialog}
@@ -103,7 +147,7 @@ function OpenPile({ title, state, cards, place, counts = false }: {
   return (
     <>
       <button type="button" class={`pile ${place}`} data-place={place} onClick={() => setOpen(true)}>
-        <b>{counts ? <Count value={cards.length} state={state} /> : cards.length}</b> {title}
+        <PileFace state={state} cards={cards} place={place} label={title} count={counts && <Count value={cards.length} state={state} />} />
       </button>
       {open && <Carousel title={title} state={state} cards={cards} onClose={() => setOpen(false)} />}
     </>
@@ -146,7 +190,7 @@ function Totals({ state, side }: { state: GameState; side: Side }) {
 }
 
 const SHORTCUTS = [
-  ['1 – 9', 'Play that card from your hand, or choose it'],
+  ['1 – 9', 'Play that card from your Hand, or choose it'],
   ['A', 'Play all'],
   ['E or Space', 'End turn (press again to confirm)'],
   ['R', 'Undo. Hold for a second to undo the whole turn'],
@@ -377,7 +421,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
 
   let message: ComponentChildren = null;
   if (show && !pending) {
-    message = <p class="summary">{capital(opponent)}'s turn</p>;
+    message = <p class="summary">{state.mode === 'samael' ? "Samael's" : "The Nemesis'"} turn</p>;
   } else if (prompt) {
     message = (
       <div class="banner">
@@ -388,8 +432,8 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
           </button>
         )}
         {discardOptions.length > 0 && (
-          <div class="from-discard" role="group" aria-label="In your discard pile">
-            <p>In your discard pile:</p>
+          <div class="from-discard" role="group" aria-label="In your Discard Pile">
+            <p>In your Discard Pile:</p>
             <div class="cards">
               {discardOptions.map((card) => (
                 <Card key={card} choice={card} cropped card={definition(state, card)} {...behaviour(card, null, '')} />
@@ -416,7 +460,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
     <ImagesOn.Provider value={images}>
       <PreviewContext.Provider value={controls}>
         <div
-          class={pending ? 'game choosing' : 'game'}
+          class={`game${pending ? ' choosing' : ''}${speed === 'Off' ? ' calm' : ''}`}
           ref={root}
           onKeyDown={({ key }) => {
             // Shortcuts work without focus, so they do not count as moving around by keyboard.
@@ -498,13 +542,13 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                 />
                 <Resource icon="power" label="Power" amount={state.power} />
               </section>
-              <section class="decks" aria-label="Center deck, opponent's cards and Void">
+              <section class="decks" aria-label="Center Deck, opponent's cards and Void">
                 <span class="pile center-deck" data-place="centerDeck">
-                  <b>{state.centerDeck.length}</b> Center deck
+                  <PileFace state={state} cards={state.centerDeck} place="centerDeck" label="Center Deck" />
                 </span>
                 <OpenPile
                   place="opponentCards"
-                  title={state.mode === 'samael' ? "Samael's pool" : "Nemesis's pool"}
+                  title={state.mode === 'samael' ? "Samael's Pool" : "Nemesis' Pool"}
                   state={state}
                   cards={state.opponentCards}
                   counts
@@ -512,7 +556,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                 {state.mode !== 'samael' && (
                   <OpenPile
                     place="opponentDiscard"
-                    title="Its discards"
+                    title="Nemesis' Discard"
                     state={state}
                     cards={state.opponentDiscard}
                     counts
@@ -522,7 +566,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
               </section>
             </div>
 
-            <section class="row cards" aria-label="Center row">
+            <section class="row cards" aria-label="Center Row">
               {state.row.map((card, index) =>
                 card === null ? (
                   <span key={`empty-${index}`} class="card empty">
@@ -536,18 +580,18 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
 
             <div class="lower">
               <div class="band">
-                <section class="constructs" aria-label="Your Constructs">
-                  {state.constructs.length === 0 && <p class="hint">No Constructs in play</p>}
+                <Strip name="constructs" label="Played Constructs" count={state.constructs.length}>
+                  {state.constructs.length === 0 && <p class="hint">Played Constructs</p>}
                   {state.constructs.map((card) => (
                     <Card key={card} instance={card} cropped card={definition(state, card)} {...inPlay(card)} />
                   ))}
-                </section>
-                <section class="played" aria-label="Played this turn">
-                  {state.played.length === 0 && <p class="hint">Heroes you play appear here</p>}
+                </Strip>
+                <Strip name="played" label="Played Heroes" count={state.played.length}>
+                  {state.played.length === 0 && <p class="hint">Played Heroes</p>}
                   {state.played.map((card) => (
                     <Card key={card} instance={card} cropped card={definition(state, card)} {...behaviour(card, null, '')} />
                   ))}
-                </section>
+                </Strip>
               </div>
 
               <div class="message" aria-live="polite">
@@ -557,8 +601,10 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
               <div class="mine">
                 <section class="side" aria-label="Your piles">
                   <Totals state={state} side="player" />
-                  <Pile place="deck" title="Your deck" state={state} cards={state.deck} />
-                  <Pile place="discard" title="Discard pile" state={state} cards={state.discard} />
+                  <div class="own">
+                    <Pile place="deck" title="Your Deck" label="Deck" state={state} cards={state.deck} />
+                    <Pile place="discard" title="Discard Pile" label="Discard" state={state} cards={state.discard} />
+                  </div>
                 </section>
                 {result ? (
                   <section class="panel end">
@@ -577,8 +623,8 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                     </button>
                   </section>
                 ) : (
-                  <section class="hand" aria-label="Your hand">
-                    {state.hand.length === 0 && <p class="hint">Your hand is empty</p>}
+                  <section class="hand" aria-label="Your Hand">
+                    {state.hand.length === 0 && <p class="hint">Your Hand is empty</p>}
                     {state.hand.map((card) => (
                       <Card key={card} instance={card} card={definition(state, card)} {...behaviour(card, { type: 'playCard', card }, 'Play')} />
                     ))}

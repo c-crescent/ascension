@@ -17,9 +17,13 @@
 - Samael visibly consumes the cards he takes, then his numbers count up
 - The Nemesis's turn stops at its trigger card and explains what it does. Skip it with any click or
   key, or watch the opponent's last turn again with Replay
+- Constructs and played cards no longer shrink when there are many: they scroll
+- Defeating the Cultist and copying a Hero have their own animations
+- Decks show a card back drawn for this game, and the discard pile shows its newest card
+- The Void is a purple whirl that pulls cards in, and Samael's Pool (or Nemesis' Pool) a red one
 - Hold Undo or R for a second to undo your whole turn
 - Fixed keyboard focus getting lost when the Nemesis asks you to break a tie
-- Samael's pool sits next to the Void. Both open as a carousel of cards, newest first
+- Samael's Pool sits next to the Void. Both open as a carousel of cards, newest first
 - Restyled turn buttons beside the hand. End turn asks "End anyway?" on the button itself
 - Made for wide screens. Upright phones are no longer supported; turn the phone sideways
 

@@ -71,7 +71,7 @@ describe('what the trigger card means', () => {
     const deck = ['militia', 'militia', 'apprentice', 'apprentice', 'apprentice'];
     const { lines, targets } = reveal('demon-slayer', HEROES.slice(0, 3).concat('spike-vixen'), { deck });
     expect(lines[0]).toBe('Void: it gains 5 Honor.');
-    expect(lines[1]).toMatch(/^You lose 2 random cards from your hand: \w+ and \w+\.$/);
+    expect(lines[1]).toMatch(/^You lose 2 random cards from your Hand: \w+ and \w+\.$/);
     expect(targets).toHaveLength(2);
     const hard = reveal('demon-slayer', HEROES.slice(0, 3).concat('spike-vixen'), { deck, mode: 'nemesis-hard', honorTokens: { player: 9, opponent: 0 } });
     expect(hard.lines[0]).toBe('Void: it steals 5 Honor from you.');

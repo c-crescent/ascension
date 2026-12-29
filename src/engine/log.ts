@@ -42,13 +42,13 @@ export function describeLog(state: GameState, entry: LogEntry): string {
     case 'copy':
       return `You copied ${name(entry.card)}`;
     case 'toHand':
-      return `You put ${name(entry.card)} into your hand`;
+      return `You put ${name(entry.card)} into your Hand`;
     case 'nemesisDiscard':
       return `${capital(opponent)} discarded ${name(entry.card)}`;
     case 'trigger':
       return `Trigger: ${name(entry.card)}`;
     case 'lose':
-      return `You lost ${name(entry.card)} to your discard pile`;
+      return `You lost ${name(entry.card)} to your Discard Pile`;
     case 'steal':
       return `${capital(opponent)} stole ${entry.amount} Honor from you`;
     case 'extraTurn':
@@ -58,7 +58,7 @@ export function describeLog(state: GameState, entry: LogEntry): string {
     case 'draw':
       return `You drew ${entry.amount} card${entry.amount === 1 ? '' : 's'}`;
     case 'reshuffle':
-      return `The ${entry.what} was reshuffled`;
+      return `${entry.what === 'deck' ? 'Your Deck' : 'The Center Deck'} was reshuffled`;
     case 'end':
       return `Game over: you ${entry.result.player}, ${opponent} ${entry.result.opponent}. ${
         entry.result.winner === 'player' ? 'You win!' : `${capital(opponent)} wins.`

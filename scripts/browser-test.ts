@@ -63,6 +63,11 @@ async function check(page: Page): Promise<void> {
   assert.deepEqual((await marks('instance')).map(Number), onTable);
   const places = ['centerDeck', 'opponentCards', ...(state.mode === 'samael' ? [] : ['opponentDiscard']), 'void', 'deck', 'discard'];
   assert.deepEqual(await marks('place'), places);
+  // The discard pile shows its newest card, and decks never show one.
+  const top = page.locator('[data-place=discard] [data-top]').last();
+  if (state.discard.length > 0) assert.equal(await top.getAttribute('data-top'), String(state.discard.at(-1)));
+  else assert.equal(await top.count(), 0);
+  assert.equal(await page.locator('[data-place=deck] [data-top], [data-place=centerDeck] [data-top]').count(), 0);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   assert(overflow <= 0, `the page is ${overflow}px too wide`);
   await fits(page);
@@ -76,6 +81,9 @@ async function fits(page: Page): Promise<void> {
   if (hidden > 0) await shoot(page, 'does-not-fit');
   assert(hidden <= 0, `${hidden}px of the table is hidden`);
 }
+
+/** Every animation except the whirls, which never stop. Runs in the page. */
+declare const moving: () => Animation[];
 
 async function open(browser: Browser, url: string, seed: number, width: number, height: number, images: Images = 'working', mode: OpponentMode = 'samael', motion = false) {
   const phone = height < 500;
@@ -101,6 +109,7 @@ async function open(browser: Browser, url: string, seed: number, width: number, 
   if (images === 'off') {
     await page.addInitScript(() => localStorage.setItem('ascension-simulator-images', 'off'));
   }
+  await page.addInitScript("window.moving = () => document.getAnimations().filter((animation) => !animation.effect.target?.closest('.vortex'))");
   await page.goto(url);
   await page.getByLabel('Seed').fill(String(seed));
   if (mode !== 'samael') await page.getByLabel('Nemesis').check();
@@ -172,7 +181,7 @@ async function playByMouse(browser: Browser, url: string, name: string, seed: nu
 
 /** Waits until nothing moves. Nothing may be left behind. */
 async function still(page: Page): Promise<void> {
-  await page.waitForFunction(() => document.getAnimations().length === 0 && !document.querySelector('.motion > *, [data-moving], .counting, .show'), undefined, { timeout: 12_000 });
+  await page.waitForFunction(() => moving().length === 0 && !document.querySelector('.motion > *, [data-moving], .counting, .show'), undefined, { timeout: 12_000 });
 }
 
 /** Plays with Tab and Enter only. After every move, focus must land somewhere useful. */
@@ -221,8 +230,8 @@ async function carousels(browser: Browser, url: string) {
     await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(session));
     await page.reload();
     await fits(page);
-    const tops = await page.locator('.decks .pile').evaluateAll((all) => all.map((pile) => pile.clientHeight));
-    assert(Math.max(...tops) < 70, `pile labels stay on one line: ${tops}`);
+    const tops = await page.locator('.pile .label').evaluateAll((all) => all.map((pile) => pile.clientHeight));
+    assert(Math.max(...tops) < 20, `pile labels stay on one line: ${tops}`);
     const state = current(session);
     const piles = [['opponentCards', state.opponentCards], ['void', state.void]] as const;
     for (const [name, cards] of piles) {
@@ -345,7 +354,7 @@ async function newCardsWait(browser: Browser, url: string) {
         await page.locator('.row .card.live').first().click();
       }
       const results = await page.evaluate(({ row, hand }) => {
-        const all = document.getAnimations().flatMap((animation) => {
+        const all = moving().flatMap((animation) => {
           const element = (animation.effect as KeyframeEffect).target as HTMLElement;
           if (!element.closest('.card')) return []; // Numbers lighting up.
           const { delay, endTime } = animation.effect!.getComputedTiming();
@@ -377,6 +386,79 @@ async function newCardsWait(browser: Browser, url: string) {
   return `new cards: hidden until the table settles, ${checked} times`;
 }
 
+/** Many Constructs and played cards: they scroll, and stay usable. Also the copy and Cultist animations. */
+async function strips(browser: Browser, url: string) {
+  const { page, problems } = await open(browser, url, 1, 1366, 768, 'blocked', 'samael', true);
+  const load = async (session: Session) => {
+    await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(session));
+    await page.reload();
+  };
+  const freeze = (time: number) =>
+    page.evaluate((time) => moving().forEach((animation) => {
+      animation.pause();
+      animation.currentTime = time;
+    }), time);
+  const thaw = () => page.evaluate(() => moving().forEach((animation) => animation.play()));
+
+  const copying = findPosition('samael', (session) => {
+    const { pending, played } = current(session);
+    return pending?.step.do === 'copyHero' && pending.options.length >= 5 && played.length >= 11;
+  }, 200);
+  await load(copying);
+  const reel = page.locator('.played .reel');
+  const left = () => reel.evaluate((element) => Math.round(element.scrollLeft));
+  const before = page.locator('.played .nudge.before');
+  const last = await left();
+  assert(last > 0, 'the newest card is in view');
+  assert.equal(await page.locator('.played .nudge.after').count(), 0);
+  await shoot(page, 'copying');
+  const count = async () => (await saved(page)).actions.length;
+  const moves = await count();
+
+  // By arrow, wheel and drag. Dragging does not choose the card it started on.
+  await before.click();
+  await page.waitForTimeout(600);
+  assert(await left() < last);
+  await reel.hover();
+  await page.mouse.wheel(0, 5000);
+  await page.waitForTimeout(100);
+  assert.equal(await left(), last);
+  const box = (await reel.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 40, box.y + 30, { steps: 4 });
+  await page.mouse.up();
+  assert.equal(await left(), last - 40, 'dragging follows the mouse');
+  assert.equal(await count(), moves, 'dragging chooses nothing');
+
+  // Choosing a card shows its effect going to the card that copies it.
+  await reel.locator('.live').last().click();
+  assert.equal(await count(), moves + 1);
+  assert.equal(await page.locator('.motion .flying').count() > 0, true);
+  await freeze(300);
+  await shoot(page, 'copied');
+  await thaw();
+  await still(page);
+  await check(page);
+
+  // The Cultist is slain, and is back afterwards.
+  const cultist = findPosition('samael', (session) =>
+    legalActions(current(session)).some((action) => action.type === 'defeat' && current(session).cards[action.card] === 'cultist'));
+  await load(cultist);
+  await page.locator('.piles [data-card=cultist]').click();
+  assert.equal(await page.locator('.motion .flying').count(), 1);
+  await freeze(250);
+  assert.equal(await page.locator('.piles [data-card=cultist]').evaluate((card) => getComputedStyle(card).opacity), '0');
+  await shoot(page, 'cultist-slain');
+  await thaw();
+  await still(page);
+  assert.equal(await page.locator('.piles [data-card=cultist]').evaluate((card) => getComputedStyle(card).opacity), '1');
+  await check(page);
+  assert.deepEqual(problems, []);
+  await page.close();
+  return 'strips: scrolled and dragged, a Hero copied, and the Cultist slain';
+}
+
 /** Clicking during an animation, the speed setting, and Undo. */
 async function movement(browser: Browser, url: string) {
   const { page, problems } = await open(browser, url, 1, 1366, 768, 'blocked', 'samael', true);
@@ -399,7 +481,7 @@ async function movement(browser: Browser, url: string) {
   };
   /** Holds every animation at one moment, so the test does not depend on speed. */
   const freeze = (time: number) =>
-    page.evaluate((time) => document.getAnimations().forEach((animation) => {
+    page.evaluate((time) => moving().forEach((animation) => {
       animation.pause();
       animation.currentTime = time;
     }), time);
@@ -411,9 +493,13 @@ async function movement(browser: Browser, url: string) {
   await freeze(150); // The bought card is away, and the others have just started to slide.
   assert(await page.locator('.motion .flying').count() > 0);
   await shoot(page, 'buying');
+  const top = page.locator('[data-place=discard] [data-top]').last();
+  const opacity = () => top.evaluate((card) => getComputedStyle(card).opacity);
+  assert.equal(await top.getAttribute('data-top'), String(row[4]));
+  assert.equal(await opacity(), '0', 'the discard pile waits for the card to land');
   assert(Math.abs((await middle(row[2]!)).x - spotTwo.x) < 40, 'the card is still near its old place');
   await page.mouse.click(spotTwo.x, spotTwo.y);
-  await page.evaluate(() => document.getAnimations().forEach((animation) => animation.play()));
+  await page.evaluate(() => moving().forEach((animation) => animation.play()));
   const actions = (await saved(page)).actions.slice(session.actions.length);
   assert.deepEqual(actions.map((action) => 'card' in action && action.card), [row[4], row[2]], 'a click counts for the card seen there');
   await still(page);
@@ -437,13 +523,18 @@ async function movement(browser: Browser, url: string) {
     assert.equal(await speeds.inputValue(), speed);
     lengths.push(await page.evaluate((card) => {
       document.querySelector<HTMLElement>(`[data-instance="${card}"]`)!.click();
-      return new Promise<number>((done) => setTimeout(() => done(Math.max(0, ...document.getAnimations().map((animation) => Number(animation.effect!.getComputedTiming().endTime)))), 60));
+      return new Promise<number>((done) => setTimeout(() => done(Math.max(0, ...moving().map((animation) => Number(animation.effect!.getComputedTiming().endTime)))), 60));
     }, row[4]!));
     await still(page);
     await check(page);
   }
   assert(Math.abs(lengths[0]! - 2 * lengths[1]!) < 2, `Fast takes half the time: ${lengths}`);
   assert.equal(lengths[2], 0);
+  // The whirls stop with the setting too.
+  const whirls = () => page.evaluate(() => document.getAnimations().length);
+  assert.equal(await whirls(), 0);
+  await speeds.selectOption('Normal');
+  assert.equal(await whirls(), 4, 'two whirls, with two layers each');
   assert.deepEqual(problems, []);
   await page.close();
   return 'movement: clicks on moving cards, instant undo, and speeds';
@@ -859,10 +950,10 @@ async function cardImages(browser: Browser, url: string) {
 }
 
 /** The first position in an automatic game that passes the test. */
-function findPosition(mode: OpponentMode, matches: (session: Session) => boolean): Session {
+function findPosition(mode: OpponentMode, matches: (session: Session) => boolean, honorPool = 50): Session {
   for (let seed = 0; seed < 500; seed++) {
-    let session = startSession(seed, mode);
-    for (const action of playRandomGame(seed, 'saver', undefined, mode).actions) {
+    let session = startSession(seed, mode, honorPool);
+    for (const action of playRandomGame(seed, 'saver', undefined, mode, honorPool).actions) {
       session = perform(session, action);
       if (matches(session)) return session;
     }
@@ -987,12 +1078,15 @@ async function crowded(browser: Browser, url: string) {
     await page.setViewportSize({ width, height });
     await fits(page);
     const outside = await page.evaluate(() =>
-      [...document.querySelectorAll('.card, .actions button')].filter((element) => {
+      [...document.querySelectorAll('.card, .strip, .actions button')].filter((element) => {
+        if (element.closest('.reel')) return false; // These scroll. Their strip is checked instead.
         const box = element.getBoundingClientRect();
         return box.left < 0 || box.right > innerWidth || box.top < 0 || box.bottom > innerHeight;
       }).length,
     );
     assert.equal(outside, 0, `everything is on screen at ${width} x ${height}`);
+    const shapes = await page.locator('.reel .card').evaluateAll((all) => all.map((card) => Math.round(card.clientWidth)));
+    assert(new Set(shapes).size === 1 && shapes[0]! > 80, `cards in the strips keep their size: ${shapes}`);
     await shoot(page, `crowded-${width}x${height}`);
   }
   assert.deepEqual(problems, []);
@@ -1024,6 +1118,7 @@ try {
     motion(browser, url),
     movement(browser, url),
     newCardsWait(browser, url),
+    strips(browser, url),
     nemesisTurn(browser, url),
     carousels(browser, url),
     carouselScrolling(browser, url),

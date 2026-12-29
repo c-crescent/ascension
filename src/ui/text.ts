@@ -23,17 +23,17 @@ export function describePrompt(state: GameState, { step, optional }: PendingChoi
   switch (step.do) {
     case 'banish': {
       const where = {
-        hand: 'your hand',
-        discard: 'your discard pile',
-        handOrDiscard: 'your hand or discard pile',
-        row: 'the center row',
+        hand: 'your Hand',
+        discard: 'your Discard Pile',
+        handOrDiscard: 'your Hand or Discard Pile',
+        row: 'the Center Row',
       }[step.from];
       return { text: `${optional ? 'You may banish' : 'Banish'} a card from ${where}.`, skip };
     }
     case 'discardToDraw':
       return { text: `Discard a card, then draw ${plural(step.draw, 'card')}.`, skip };
     case 'takeFree': {
-      const from = step.from === 'row' ? ' in the center row' : '';
+      const from = step.from === 'row' ? ' in the Center Row' : '';
       if (step.types.length > 1) {
         return { text: `You may acquire or defeat any card${from} for free.`, skip };
       }
@@ -41,14 +41,14 @@ export function describePrompt(state: GameState, { step, optional }: PendingChoi
       const limit =
         step.maxCost === undefined ? '' : ` that costs ${step.maxCost} ${isMonster ? 'Power' : 'Runes'} or less`;
       const what = `${isMonster ? 'Defeat a Monster' : `Acquire a ${capital(step.types[0]!)}`}${from}${limit} for free.`;
-      return { text: step.to === 'deckTop' ? `${what} It goes on top of your deck.` : what, skip };
+      return { text: step.to === 'deckTop' ? `${what} It goes on top of your Deck.` : what, skip };
     }
     case 'copyHero':
       return { text: 'Copy the effect of a Hero you played this turn.', skip };
     case 'acquiredToHand':
       return {
-        text: `Rocket Courier: put ${definition(state, step.card).name} into your hand?`,
-        skip: 'Leave it in the discard pile',
+        text: `Rocket Courier: put ${definition(state, step.card).name} into your Hand?`,
+        skip: 'Leave it in the Discard Pile',
       };
     case 'breakTie':
       return { text: 'These cards are tied. Choose which one the Nemesis takes.', skip };
@@ -99,7 +99,7 @@ export function describeReveal(at: GameState, after: GameState): Reveal {
     case 'void': {
       const handLost = lost.filter((id) => at.hand.includes(id));
       lines.push(stolen > 0 ? `Void: it steals ${stolen} Honor from you.` : `Void: it gains ${honor} Honor.`);
-      lines.push(`You lose ${plural(handLost.length, 'random card')} from your hand${handLost.length > 0 ? `: ${names(handLost)}` : ''}.`);
+      lines.push(`You lose ${plural(handLost.length, 'random card')} from your Hand${handLost.length > 0 ? `: ${names(handLost)}` : ''}.`);
       break;
     }
     case 'enlightened':

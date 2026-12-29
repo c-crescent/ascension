@@ -65,11 +65,16 @@ const AFTER_DRAW = 200;
 /** A reshuffle shows this many card backs, however many cards there are. */
 const SHUFFLED_BACKS = 4;
 const COUNT_TIME = 600;
+/** The Cultist is defeated, and is back at once. */
+const SLAIN_TIME = 700;
+/** A Hero's effect goes to the card that copies it. What it does then starts. */
+const COPY_TIME = 800;
 const SMOOTH = 'cubic-bezier(0.3, 0, 0.25, 1)';
 
 const PURPLE = 'sepia(0.8) hue-rotate(215deg) saturate(3)';
 const RED = 'sepia(0.7) hue-rotate(-45deg) saturate(2.4)';
 const GLOW = '0 0 34px #ff5a3c';
+const COPY_GLOW = '0 0 0 3px #c08bff, 0 0 30px #c08bff';
 
 /** How long the opponent's numbers wait for the cards they come from. */
 let countDelay = 0;
@@ -104,7 +109,6 @@ function offset(from: Box, to: Box, size = 1): { x: number; y: number; scale: nu
   };
 }
 
-const PILE_SIZE = 0.6;
 const at = ({ x, y, scale }: { x: number; y: number; scale: number }, turn = 0) =>
   `perspective(900px) translate(${x}px, ${y}px) scale(${scale}) rotateY(${turn}deg)`;
 const HOME = { x: 0, y: 0, scale: 1 };
@@ -128,19 +132,28 @@ function cardBack(box: Box): HTMLElement {
   return place(back, box);
 }
 
-/** A card-shaped box over the middle of a pile. */
-function pileBox({ left, top, width, height }: Box): Box {
-  const tall = (width * PILE_SIZE * 830) / 590;
-  return { left: left + (width * (1 - PILE_SIZE)) / 2, top: top + (height - tall) / 2, width: width * PILE_SIZE, height: tall };
+/** Where a card is seen. One that is scrolled out of its strip counts as being at the strip's edge. */
+function seenBox(card: Element): Box {
+  const { left, top, width, height } = card.getBoundingClientRect();
+  const strip = card.closest('.reel')?.getBoundingClientRect();
+  if (!strip) return { left, top, width, height };
+  return { left: Math.max(strip.left, Math.min(left, strip.right - width)), top, width, height };
 }
 
-/** When each move starts, in milliseconds. */
-function schedule(moves: readonly CardMove[]): { starts: number[]; opponentAt: number; total: number } {
+/** A card-shaped box over the middle of a pile. */
+function pileBox({ left, top, width, height }: Box): Box {
+  const wide = Math.min(width, (height * 590) / 830);
+  const tall = (wide * 830) / 590;
+  return { left: left + (width - wide) / 2, top: top + (height - tall) / 2, width: wide, height: tall };
+}
+
+/** When each move starts, in milliseconds. The first one starts at `from`. */
+function schedule(moves: readonly CardMove[], from: number): { starts: number[]; opponentAt: number; total: number } {
   const starts: number[] = [];
   let opponentAt = 0;
-  let clock = 0;
+  let clock = from;
   /** When everything so far has finished. */
-  let quiet = 0;
+  let quiet = from;
   for (const stage of STAGES) {
     const { gap, lead } = TIMING[stage];
     const isShuffle = stage === 'reshuffle' || stage === 'recycle';
@@ -176,37 +189,48 @@ export function prepareMotion(
   finishMotion();
   if (!motionOn()) return { start: () => {}, time: 0 };
   const moves = cardMoves(before, after, action);
-  const { starts, opponentAt, total } = schedule(moves);
+  const news = after.log.slice(before.log.length);
+  const copied = news.flatMap((entry) => (entry.type === 'copy' ? [entry.card] : []));
+  const { starts, opponentAt, total } = schedule(moves, copied.length > 0 ? COPY_TIME : 0);
   countDelay = scaled(opponentAt);
 
   const find = (card: CardId) => root.querySelector<HTMLElement>(`[data-instance="${card}"]`);
-  const findPile = (name: Place) => root.querySelector(`[data-place="${name}"]`)?.getBoundingClientRect();
+  const findPile = (name: Place) => root.querySelector(`[data-place="${name}"] .art`)?.getBoundingClientRect();
   const seen = new Map<CardId, { element: HTMLElement; box: Box }>();
   for (const { card } of moves) {
     const element = find(card) ?? root.querySelector<HTMLElement>(`[data-choice="${card}"]`);
-    if (element && !seen.has(card)) seen.set(card, { element: element.cloneNode(true) as HTMLElement, box: element.getBoundingClientRect() });
+    if (element && !seen.has(card)) seen.set(card, { element: element.cloneNode(true) as HTMLElement, box: seenBox(element) });
   }
   // The Cultist is defeated but never leaves, so it has no move.
-  const struck = after.log
-    .slice(before.log.length)
-    .flatMap((entry) => (entry.type === 'defeat' && !moves.some(({ card }) => card === entry.card) ? [entry.card] : []));
+  const slain = news.flatMap((entry) =>
+    entry.type === 'defeat' && !moves.some(({ card }) => card === entry.card) ? [entry.card] : [],
+  );
 
   const start = () => {
     const shuffled: Partial<Record<Stage, number>> = {};
-    const fly = (ghost: HTMLElement, frames: Keyframe[], stage: Stage, start: number) => {
+    const fly = (ghost: HTMLElement, frames: Keyframe[], stage: Stage, start: number, time = TIMING[stage].time) => {
       layer.append(ghost);
-      const options = { duration: scaled(TIMING[stage].time), delay: scaled(start), easing: SMOOTH, fill: 'both' as const };
+      const options = { duration: scaled(time), delay: scaled(start), easing: SMOOTH, fill: 'both' as const };
       play(ghost, frames, options, () => ghost.remove());
     };
-    const moveReal = (element: HTMLElement, frames: Keyframe[], stage: Stage, start: number) => {
+    const moveReal = (element: HTMLElement, frames: Keyframe[], stage: Stage, start: number, time = TIMING[stage].time) => {
       element.dataset.moving = '';
-      const options = { duration: scaled(TIMING[stage].time), delay: scaled(start), easing: SMOOTH, fill: 'backwards' as const };
+      const options = { duration: scaled(time), delay: scaled(start), easing: SMOOTH, fill: 'backwards' as const };
       play(element, frames, options, () => delete element.dataset.moving);
     };
 
     moves.forEach((move, index) => {
       const { card, stage, from, to } = move;
       const start = starts[index]!;
+      const landsAt = start + TIMING[stage].time * 0.9;
+      // A discard pile shows its newest card only once that card has landed.
+      const top = root.querySelector<HTMLElement>(`[data-place="${to}"] [data-top="${card}"]`);
+      if (top) play(top, [{ opacity: 0 }, { opacity: 0 }], { duration: scaled(landsAt) }, () => {});
+      const whirl = root.querySelector<HTMLElement>(`[data-place="${to}"] .whirl`);
+      if (whirl) {
+        const swell = [{ transform: 'none' }, { transform: 'scale(1.22)', filter: 'brightness(1.6)' }, { transform: 'none' }];
+        play(whirl, swell, { duration: scaled(360), delay: scaled(landsAt - 120) }, () => {});
+      }
       const old = from === 'deck' || from === 'centerDeck' ? undefined : seen.get(card);
       const fromPile = findPile(from);
       const source = old?.box ?? (fromPile && pileBox(fromPile));
@@ -227,20 +251,26 @@ export function prepareMotion(
       if (isOnTable) {
         const element = find(card);
         if (!element) return; // The hand gives way to the result when the game ends.
-        const box = element.getBoundingClientRect();
+        const box = seenBox(element);
         const first = offset(source, box);
+        // A strip would cut off a card flying into it, so a copy flies and the card waits unseen.
+        const arrive = (frames: Keyframe[]) => {
+          if (!element.closest('.reel')) return moveReal(element, frames, stage, start);
+          fly(copyOf(element, box), frames, stage, start);
+          moveReal(element, [{ opacity: 0 }, { opacity: 0 }], stage, start);
+        };
         if (old) {
-          moveReal(element, [{ transform: at(first), zIndex: 3 }, { transform: at(HOME), zIndex: 3 }], stage, start);
+          arrive( [{ transform: at(first), zIndex: 3 }, { transform: at(HOME), zIndex: 3 }]);
           return;
         }
         // Face down for the first half of the way, face up for the second.
         const half = { x: first.x / 2, y: first.y / 2, scale: (first.scale + 1) / 2 };
-        moveReal(element, [
+        arrive([
           { transform: at(half, 90), opacity: 0 },
           { transform: at(half, 90), opacity: 0, offset: 0.5 },
           { transform: at(half, 90), opacity: 1, offset: 0.5 },
           { transform: at(HOME), opacity: 1 },
-        ], stage, start);
+        ]);
         fly(cardBack(box), [
           { transform: at(first), opacity: 0 },
           { transform: at(first), opacity: 1, offset: 0.02 },
@@ -268,19 +298,46 @@ export function prepareMotion(
       const pile = findPile(to) ?? root.querySelector(`.piles [data-card="${after.cards[card]}"]`)?.getBoundingClientRect();
       // A banished starting card leaves the game, so it shrinks away on the spot.
       const end = pile ? offset(pileBox(pile), source) : { x: 0, y: 0, scale: 0.2 };
+      // The Void pulls cards in, turning.
+      const turn = (degrees: number) => ` rotate(${to === 'void' ? degrees : 0}deg)`;
+      if (to === 'void') end.scale *= 0.4;
       const tint = stage === 'defeat' ? RED : stage === 'banish' ? PURPLE : null;
       fly(ghost, [
         ...appear,
-        { transform: at(HOME), opacity: 1, filter: 'none', ...first },
-        ...(tint ? [{ transform: at({ x: 0, y: 0, scale: 1.05 }), filter: tint, opacity: 1, offset: 0.35 }] : []),
-        { transform: at({ x: end.x * 0.85, y: end.y * 0.85, scale: 1 + (end.scale - 1) * 0.85 }), opacity: 1, filter: tint ?? 'none', offset: 0.85 },
-        { transform: at(end), opacity: 0, filter: tint ?? 'none' },
+        { transform: at(HOME) + turn(0), opacity: 1, filter: 'none', ...first },
+        ...(tint ? [{ transform: at({ x: 0, y: 0, scale: 1.05 }) + turn(0), filter: tint, opacity: 1, offset: 0.35 }] : []),
+        { transform: at({ x: end.x * 0.85, y: end.y * 0.85, scale: 1 + (end.scale - 1) * 0.85 }) + turn(150), opacity: 1, filter: tint ?? 'none', offset: 0.85 },
+        { transform: at(end) + turn(240), opacity: 0, filter: tint ?? 'none' },
       ], stage, start);
     });
 
-    for (const card of struck) {
+    for (const card of slain) {
       const element = find(card);
-      if (element) moveReal(element, [{ filter: 'none' }, { filter: RED, transform: 'scale(0.94)' }, { filter: 'none' }], 'defeat', 0);
+      if (!element) continue;
+      fly(copyOf(element, seenBox(element)), [
+        { transform: 'none', filter: 'none', clipPath: 'circle(140%)' },
+        { transform: 'scale(1.6) rotate(-4deg)', filter: `brightness(1.5) ${RED}`, clipPath: 'circle(140%)', boxShadow: GLOW, offset: 0.25 },
+        { transform: 'scale(1.5) rotate(4deg)', filter: `brightness(1) ${RED}`, clipPath: 'circle(140%)', boxShadow: GLOW, offset: 0.45 },
+        { transform: 'scale(0.6) rotate(25deg)', filter: `brightness(0.25) ${RED}`, clipPath: 'circle(0%)', offset: 0.85 },
+        { transform: 'scale(0.6)', clipPath: 'circle(0%)' },
+      ], 'defeat', 0, SLAIN_TIME);
+      moveReal(element, [{ opacity: 0 }, { opacity: 0, transform: 'scale(0.8)', offset: 0.7 }, { opacity: 1, transform: 'none' }], 'defeat', 0, SLAIN_TIME);
+    }
+
+    for (const card of copied) {
+      const element = find(card);
+      const played = after.log.slice(0, after.log.findLastIndex((entry) => entry.type === 'copy' && entry.card === card));
+      const copier = played.findLast((entry) => entry.type === 'play');
+      const target = copier?.type === 'play' ? find(copier.card) : null;
+      if (!element || !target) continue;
+      const [from, to] = [seenBox(element), seenBox(target)];
+      const end = offset(to, from);
+      fly(copyOf(element, from), [
+        { transform: at(HOME), opacity: 1 },
+        { transform: at({ x: 0, y: -10, scale: 1.4 }), boxShadow: COPY_GLOW, opacity: 1, offset: 0.35 },
+        { transform: at({ ...end, scale: 1.2 }), boxShadow: COPY_GLOW, opacity: 1, offset: 0.8 },
+        { transform: at(end), opacity: 0 },
+      ], 'play', 0, COPY_TIME);
     }
   };
   return { start, time: scaled(total) };
