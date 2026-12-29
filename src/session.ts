@@ -41,6 +41,15 @@ export function undo(session: Session): Session {
   };
 }
 
+/** Goes back to the start of this turn, or of the one before if nothing has been done yet. */
+export function undoTurn(session: Session): Session {
+  const previous = session.states.at(-2);
+  if (previous === undefined) return session;
+  // Ending a turn, with any tie the Nemesis leaves, belongs to the turn that ended.
+  const start = session.states.findIndex(({ turn }) => turn === previous.turn);
+  return { ...session, actions: session.actions.slice(0, start), states: session.states.slice(0, start + 1) };
+}
+
 /** Plays cards from hand, including ones drawn on the way, until one needs a choice. */
 export function playAll(session: Session): Session {
   let next = session;

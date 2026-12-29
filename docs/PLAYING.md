@@ -100,17 +100,20 @@ itself if a picture is missing.
 |---|---|
 | 1 – 9 | Play that card from your hand, or choose it when a card asks |
 | A | Play all |
-| E | End turn. Press again to confirm |
-| R or Ctrl+Z | Undo |
+| E or Space | End turn. Press again to confirm |
+| R | Undo. Hold for a second to undo the whole turn |
 | S | Skip an optional choice |
 | L | Open or close the log |
 | ? | Show this list in the game |
 
-Tab, Enter and Esc work too, so you can play without a mouse.
+Tab, Enter and Esc work too, so you can play without a mouse. While you move around with Tab, Space
+presses the selected button instead of ending the turn.
 
 ## Undo and saving
 
 - **Undo** goes back one move at a time, all the way to the start, even after the game ends.
+- **Hold Undo** for a second, or R, to go back to the start of your turn. The button fills up while you
+  hold it. Hold again for the turn before. There is no redo.
 - The game saves itself in your browser. It keeps one game, and a new game replaces it for good.
 
 ## Winning

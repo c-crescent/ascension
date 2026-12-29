@@ -517,6 +517,16 @@ async function nemesisTurn(browser: Browser, url: string) {
   await load();
   await endTurn();
   await reveal.waitFor();
+  await page.keyboard.down('r');
+  await page.waitForTimeout(1200);
+  await page.keyboard.up('r');
+  const back = current(await saved(page));
+  assert.equal(back.turn, current(session).turn, 'holding undoes the turn that just ended');
+  assert.equal(back.log.at(-1)!.turn, back.turn);
+  assert.equal(back.played.length, 0);
+  await load();
+  await endTurn();
+  await reveal.waitFor();
   await page.keyboard.press('r');
   assert.equal(await page.locator('.show').count(), 0);
   assert.equal(await count(), 0);
@@ -594,10 +604,51 @@ async function shortcuts(browser: Browser, url: string) {
   assert.equal((await saved(page)).actions.at(-1)!.type, 'playCard');
   await press('Shift+Digit1'); // How digits are typed on a French keyboard.
   assert.equal(await count(), 2);
-  await press('r');
   await press('Control+z');
+  await press('Control+a');
+  assert.equal(await count(), 2, 'browser shortcuts are left alone');
+  await press('r');
+  await press('r');
   assert.equal(await count(), 0);
   await press('r'); // Nothing left to undo.
+
+  // Holding the key or the button for a second goes back a whole turn.
+  await press('a');
+  await press('e');
+  if ((await count()) === 5) await press('e');
+  assert.equal(await count(), 6);
+  await press('1');
+  await press('2');
+  await press('3');
+  await page.keyboard.down('r');
+  assert.equal(await count(), 8, 'one move at once');
+  await page.waitForTimeout(600);
+  assert.equal(await count(), 8, 'not yet');
+  await shoot(page, 'holding-undo');
+  await page.waitForTimeout(600);
+  assert.equal(await count(), 6, 'back to the start of this turn');
+  await page.keyboard.up('r');
+  await press('1');
+  await press('2');
+  const undoButton = (await page.locator('[data-undo]').boundingBox())!;
+  await page.mouse.move(undoButton.x + 20, undoButton.y + 10);
+  const hold = async (time: number) => {
+    await page.mouse.down();
+    await page.waitForTimeout(time);
+    await page.mouse.up();
+    return count();
+  };
+  assert.equal(await hold(500), 7, 'a shorter press undoes one move');
+  await press('1');
+  assert.equal(await hold(1200), 6, 'and letting go after a hold undoes nothing more');
+  await page.mouse.down();
+  await page.mouse.move(20, 300); // Sliding off calls it off.
+  await page.waitForTimeout(1200);
+  await page.mouse.up();
+  assert.equal(await count(), 6);
+  await page.mouse.move(undoButton.x + 20, undoButton.y + 10);
+  assert.equal(await hold(1200), 0, 'from the start of a turn, back to the start of the one before');
+  await check(page);
   await press('9'); // No ninth card.
   await press('s'); // Nothing to skip.
   assert.equal(await count(), 0);
@@ -606,6 +657,28 @@ async function shortcuts(browser: Browser, url: string) {
   assert.equal(await endButton.innerText(), 'End anyway?');
   await page.locator('.center-deck').click();
   assert.equal(await endButton.innerText(), 'End turn', 'clicking elsewhere calls it off');
+
+  // Space ends the turn too, and does not press what was clicked last.
+  await press('1');
+  await press('1');
+  await page.locator('[data-undo]').click();
+  assert.equal(await count(), 1);
+  await page.keyboard.down(' ');
+  await page.keyboard.down(' '); // Held down, so it repeats.
+  await page.keyboard.up(' ');
+  assert.equal(await endButton.innerText(), 'End anyway?', 'one press only asks');
+  assert.equal(await count(), 1, 'nothing was undone');
+  await press(' ');
+  assert.equal((await saved(page)).actions.at(-1)!.type, 'endTurn');
+  assert.equal(await count(), 2);
+  await press('r');
+  // After Tab, it presses the button that has the focus.
+  await press('Tab');
+  await page.locator('[data-undo]').focus();
+  await press(' ');
+  assert.equal(await count(), 0);
+  await page.locator('.center-deck').click();
+
   await press('l');
   assert(await page.locator('.log').isVisible());
   await press('Escape');

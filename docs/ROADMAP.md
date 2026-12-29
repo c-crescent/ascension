@@ -18,7 +18,7 @@ Status: steps 1 and 2 are built. The rest is proposed.
 | With several Constructs in play, a laptop screen has to scroll to reach your hand | Step 1 |
 | Costs and gains are words, which are slow to scan | Steps 1 and 2 |
 | The log repeats lines like "You played Apprentice" | Step 2 |
-| Undoing a whole turn takes many clicks, and there is no redo | Step 5 |
+| Undoing a whole turn takes many clicks | Step 5 |
 | Starting a new game destroys the old one for good | Step 5 |
 
 ## Build order
@@ -117,14 +117,9 @@ ends in exactly the same position as with them off.
 
 ### 5. Comfort
 
-- **Undo turn** and **Redo**.
+- **Undo turn: done.** Hold Undo or R for a second. It goes to the start of this turn, or of the one
+  before if nothing has been done yet.
 - Keyboard shortcuts, listed in a small help panel. **Done.**
-- A new game keeps the previous one, so you can go back to it.
-- A better end screen: Honor by source (tokens, Heroes, Constructs), your most valuable cards, and
-  **Play the same seed again**.
-- Short hints during a first game, which can be turned off.
-
-**Done when** each of these has a browser test.
 
 ## How to build it
 
@@ -159,6 +154,8 @@ Rules to keep:
 Upright (portrait) screens: dropped by the project owner.
 
 The official game's artwork, icons or backgrounds: only its arrangement is a model.
+
+Redo, keeping the previous game, a bigger end screen and first-game hints: dropped by the project owner.
 
 New card sets, multiplayer, stronger automatic players, sound, accounts and a public website.
 

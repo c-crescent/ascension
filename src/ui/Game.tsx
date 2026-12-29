@@ -10,7 +10,7 @@ import type { CardId, GameState, Side } from '../engine/state.ts';
 import { definition } from '../engine/state.ts';
 import { capital, MODE_LABELS, opponentName } from '../names.ts';
 import type { Session } from '../session.ts';
-import { current, perform, playAll, undo } from '../session.ts';
+import { current, perform, playAll, undo, undoTurn } from '../session.ts';
 import { Card } from './Card.tsx';
 import type { Place } from './cardMoves.ts';
 import { Carousel } from './Carousel.tsx';
@@ -148,12 +148,15 @@ function Totals({ state, side }: { state: GameState; side: Side }) {
 const SHORTCUTS = [
   ['1 – 9', 'Play that card from your hand, or choose it'],
   ['A', 'Play all'],
-  ['E', 'End turn (press again to confirm)'],
-  ['R or Ctrl+Z', 'Undo'],
+  ['E or Space', 'End turn (press again to confirm)'],
+  ['R', 'Undo. Hold for a second to undo the whole turn'],
   ['S', 'Skip an optional choice'],
   ['L', 'Open or close the log'],
   ['?', 'Show this list'],
 ] as const;
+
+/** How long to hold Undo for the whole turn, in milliseconds. The button fills up meanwhile. */
+const HOLD = 1000;
 
 /** Whether ending the turn now would waste something. Tablet is left out: saving it is normal. */
 function hasMovesLeft(state: GameState): boolean {
@@ -190,6 +193,12 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
   const startMotion = useRef<(() => void) | null>(null);
   const [speed, showSpeed] = useState(currentSpeed);
   const usedKeyboard = useRef(false);
+  const [holding, setHolding] = useState(false);
+  const holdTimer = useRef<number | undefined>(undefined);
+  /** Letting go after a hold also counts as a click, which must not undo one more move. */
+  const wasHeld = useRef(false);
+  /** Space was used as a shortcut, so letting go of it must not press the focused button. */
+  const spaceTaken = useRef(false);
   const { shown, controls } = usePreviewState();
 
   // A card that leaves play takes the keyboard focus with it, so move the focus on.
@@ -273,40 +282,69 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
     skipShow();
     if (session.actions.length > 0) update(undo(session));
   };
+  const stopHolding = () => {
+    clearTimeout(holdTimer.current);
+    setHolding(false);
+  };
+  /** Undoes the whole turn if this is not stopped within a second. */
+  const startHolding = () => {
+    stopHolding();
+    wasHeld.current = false;
+    if (session.actions.length === 0) return;
+    setHolding(true);
+    // From the position when the press began: a key press has undone one move by then.
+    holdTimer.current = window.setTimeout(() => {
+      wasHeld.current = true;
+      setHolding(false);
+      skipShow();
+      update(undoTurn(session));
+    }, HOLD);
+  };
+  /** A key press undoes one move at once, and the rest of the turn if it is held. */
+  const undoByKey = () => {
+    startHolding();
+    undoMove();
+  };
   const endTurn = () => {
     if (!confirming && hasMovesLeft(state)) setConfirming(true);
     else act({ type: 'endTurn' });
   };
 
   const onShortcut = (event: KeyboardEvent) => {
-    if (event.repeat || event.altKey || document.querySelector('dialog[open]')) return;
+    if (event.repeat) {
+      if (event.key === ' ' && spaceTaken.current) event.preventDefault();
+      return;
+    }
+    spaceTaken.current = false;
+    stopHolding();
+    if (event.altKey || event.ctrlKey || event.metaKey || document.querySelector('dialog[open]')) return;
     const key = event.key.toLowerCase();
     if (show) {
       // Any key skips to the end, and does nothing else, except Undo.
-      const isUndo = key === 'z' ? event.ctrlKey || event.metaKey : key === 'r' && !event.ctrlKey && !event.metaKey;
-      if (['shift', 'control', 'alt', 'meta'].includes(key) || ((event.ctrlKey || event.metaKey) && !isUndo)) return;
+      if (key === 'shift') return;
       event.preventDefault();
-      if (isUndo) undoMove();
+      spaceTaken.current = key === ' ';
+      if (key === 'r') undoByKey();
       else skipShow();
       return;
     }
-    if (event.ctrlKey || event.metaKey) {
-      if (key !== 'z' || event.shiftKey) return;
+    if (key === ' ') {
+      // While moving around with Tab, Space presses the button that has the focus.
+      if (usedKeyboard.current && document.activeElement !== document.body) return;
       event.preventDefault();
-      undoMove();
-      return;
+      spaceTaken.current = true;
     }
     // By position, because some keyboards need Shift to type a digit.
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1];
     const card = digit === undefined ? undefined : state.hand[Number(digit) - 1];
     if (card !== undefined) behaviour(card, { type: 'playCard', card }, '').onClick?.();
     else if (key === 'a' && canPlayAll) playHand();
-    else if (key === 'r') undoMove();
+    else if (key === 'r') undoByKey();
     else if (key === 's' && prompt?.skip) act({ type: 'choose', card: null });
     else if (key === 'l') setShowLog(!showLog);
     else if (key === 'escape') setShowLog(false);
     else if (key === '?') help.current?.showModal();
-    else if (key === 'e' && canEnd) {
+    else if ((key === 'e' || key === ' ') && canEnd) {
       endButton.current?.focus(); // Moving on to something else then calls it off.
       endTurn();
     }
@@ -316,6 +354,20 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
     window.addEventListener('keydown', onShortcut);
     return () => window.removeEventListener('keydown', onShortcut);
   });
+
+  useEffect(() => {
+    const onKeyUp = (event: KeyboardEvent) => {
+      stopHolding();
+      if (event.key === ' ' && spaceTaken.current) event.preventDefault();
+    };
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', stopHolding);
+    return () => {
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', stopHolding);
+      clearTimeout(holdTimer.current);
+    };
+  }, []);
 
   /** Free effects happen by themselves. A Construct with a paid effect is clicked to use it. */
   const inPlay = (card: CardId) => {
@@ -368,7 +420,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
           ref={root}
           onKeyDown={({ key }) => {
             // Shortcuts work without focus, so they do not count as moving around by keyboard.
-            if (['Tab', 'Enter', ' '].includes(key)) usedKeyboard.current = true;
+            if (key === 'Tab' || key === 'Enter') usedKeyboard.current = true;
           }}
           onPointerDown={() => (usedKeyboard.current = false)}
         >
@@ -543,7 +595,24 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                 >
                   <Icon name="play" /> Play all
                 </button>
-                <button type="button" data-undo disabled={session.actions.length === 0} onClick={undoMove}>
+                <button
+                  type="button"
+                  class={holding ? 'undo holding' : 'undo'}
+                  style={{ '--hold': `${HOLD}ms` }}
+                  data-undo
+                  aria-description="Hold for a second to undo the whole turn"
+                  disabled={session.actions.length === 0}
+                  onPointerDown={(event) => event.button === 0 && startHolding()}
+                  onPointerUp={stopHolding}
+                  onPointerLeave={stopHolding}
+                  onPointerCancel={stopHolding}
+                  onContextMenu={(event) => event.preventDefault()}
+                  onClick={(event) => {
+                    const isRelease = wasHeld.current && event.detail > 0;
+                    wasHeld.current = false;
+                    if (!isRelease) undoMove();
+                  }}
+                >
                   <Icon name="undo" /> Undo
                 </button>
                 <button

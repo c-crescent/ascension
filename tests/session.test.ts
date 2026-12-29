@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { playRandomGame } from '../scripts/random-player.ts';
 import type { Session } from '../src/session.ts';
-import { current, deserialize, parseSeed, perform, playAll, serialize, startSession, undo } from '../src/session.ts';
+import { current, deserialize, parseSeed, perform, playAll, serialize, startSession, undo, undoTurn } from '../src/session.ts';
 import { arrange, names } from './helpers.ts';
 
 const { state: finished, actions } = playRandomGame(5, 'saver');
@@ -25,6 +25,24 @@ describe('sessions', () => {
     }
     expect(session).toEqual(startSession(5));
     expect(undo(session)).toBe(session);
+  });
+
+  it.each(['samael', 'nemesis'] as const)('undoes a whole turn at a time, against %s', (mode) => {
+    const { actions } = playRandomGame(9, 'saver', undefined, mode);
+    const end = actions.reduce(perform, startSession(9, mode));
+    const starts = end.states.flatMap(({ turn }, index) => (turn !== end.states[index - 1]?.turn ? [index] : []));
+    expect(starts.length).toBeGreaterThan(5);
+    end.states.forEach((_state, length) => {
+      if (length === 0) return;
+      const session = { ...end, actions: end.actions.slice(0, length), states: end.states.slice(0, length + 1) };
+      const back = undoTurn(session);
+      // The latest start before this position: this turn's, or the last one's if this is a start.
+      expect(back.actions.length).toBe(starts.findLast((start) => start < length));
+      expect(current(back)).toBe(end.states[back.actions.length]);
+      expect(current(back).pending).toBeNull();
+    });
+    const start = startSession(9, mode);
+    expect(undoTurn(start)).toBe(start);
   });
 
   it('gives the same cards again after undoing and repeating a move', () => {

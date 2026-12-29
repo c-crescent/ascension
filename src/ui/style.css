@@ -188,6 +188,10 @@ dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--
 .actions button { padding: 9px 10px; border: 1px solid #465268; border-radius: 10px; background: linear-gradient(#33405a, #1f2737); box-shadow: inset 0 1px #ffffff26, 0 3px 8px #0008; font-weight: 600; letter-spacing: 0.02em; }
 .actions button:hover:enabled { filter: brightness(1.18); }
 .actions button:active:enabled { transform: translateY(1px); box-shadow: inset 0 1px 4px #0008; }
+/* Fills up while held, then the whole turn is undone. A quick press shows nothing. */
+.actions .undo { touch-action: none; position: relative; overflow: hidden; -webkit-touch-callout: none; user-select: none; }
+.undo.holding::after { content: ''; position: absolute; inset: 0; background: #f2c65a66; transform-origin: left; animation: hold var(--hold) linear both; }
+@keyframes hold { 0%, 15% { transform: scaleX(0); } }
 .actions .icon { color: var(--gold); margin-right: 4px; }
 .actions .end-turn { height: 72px; padding: 6px 8px; border: 2px solid #ffe2a0; border-radius: 16px; background: linear-gradient(#ffd97a, #c98d22); color: #2a1b00; font-size: 19px; font-weight: 800; line-height: 1.15; }
 .actions .end-turn.confirming { font-size: 17px; border-color: #ffc4b3; background: linear-gradient(#ff9478, #b93a22); color: #240500; }
