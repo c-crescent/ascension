@@ -1,10 +1,11 @@
 # Handoff: browser-based Ascension simulator
 
-Status: step 1 of the build order is done (project setup, card import, data tests). It lives in
-`simulator/`. There are no game rules or real interface yet; step 2 is next.
+Status: steps 1 and 2 of the build order are done, in `simulator/`. A full Samael game runs in
+code, but 28 cards still need their effects (step 3, next) and there is no real interface yet.
 
 Run from `simulator/`: `npm install`, then `npm run dev`, `npm test`, `npm run typecheck` or
-`npm run build`. Each one re-imports the cards from the CSV first.
+`npm run build`. `npm run play-game -- 7` plays seed 7 with random moves and prints the log.
+Each one re-imports the cards from the CSV first.
 
 Decided by the project owner: solo play only, two separate opponent modes (Samael and Nemesis), private use (not public), built in this repo.
 
@@ -202,9 +203,10 @@ More defaults where the rulebook is silent:
 ## Build order
 
 1. **Done.** Project setup, CSV import, card definitions, data tests.
-2. Engine: zones, setup, turn flow, resources, acquire, defeat, row slide and refill,
+2. **Done.** Engine: zones, setup, turn flow, resources, acquire, defeat, row slide and refill,
    reshuffles, Samael's turn, game end and scoring. Vanilla cards only.
-3. Pending decisions, then all remaining card effects.
+3. Pending decisions, then all remaining card effects. The cards left are listed in
+   `NOT_BUILT` in `simulator/tests/effects.test.ts`; finish when it is empty.
 4. UI: center row, always-available piles, hand, played cards, Constructs, resources,
    Honor for both sides, the opponent's next two cards, log, and decision prompts. Use text cards.
 5. Hotlinked images with the text fallback.

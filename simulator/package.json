@@ -15,7 +15,9 @@
     "pretest": "npm run import-cards",
     "test": "vitest run",
     "pretypecheck": "npm run import-cards",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "preplay-game": "npm run import-cards",
+    "play-game": "tsx scripts/play-game.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

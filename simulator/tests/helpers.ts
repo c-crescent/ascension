@@ -1,0 +1,82 @@
+import { CARDS } from '../src/data/cards.generated.ts';
+import type { Action } from '../src/engine/game.ts';
+import { applyAction, newGame } from '../src/engine/game.ts';
+import type { CardId, GameState } from '../src/engine/state.ts';
+
+type Zone = 'deck' | 'hand' | 'played' | 'constructs' | 'discard' | 'void' | 'opponentCards';
+/** Card names by definition ID. For decks, the last one is the top card. */
+type Layout = Partial<Record<Zone | 'row' | 'centerDeck', string[]>> &
+  Partial<Pick<GameState, 'runes' | 'power' | 'honorPool' | 'honorTokens'>>;
+
+const DEFAULT_ROW = ['mephit', 'mephit', 'mephit', 'demon-slayer', 'demon-slayer', 'muramasa'];
+
+/**
+ * Builds a position with the given cards in place. Other center cards go to the center deck,
+ * or to Samael's cards if centerDeck is given. Other starter cards go to the box.
+ */
+export function arrange(layout: Layout): GameState {
+  const state = newGame(1);
+  const free = new Map<string, CardId[]>();
+  state.cards.forEach((id, card) => free.set(id, [...(free.get(id) ?? []), card]));
+  const take = (ids: string[] = []) =>
+    ids.map((id) => {
+      const card = free.get(id)?.pop();
+      if (card === undefined) throw new Error(`No copy of ${id} left to place`);
+      return card;
+    });
+
+  for (const zone of ['deck', 'hand', 'played', 'constructs', 'discard', 'void', 'opponentCards'] as const) {
+    state[zone] = take(layout[zone]);
+  }
+  const row = take(layout.row ?? DEFAULT_ROW);
+  state.row = [...Array<null>(6 - row.length).fill(null), ...row];
+  state.centerDeck = take(layout.centerDeck);
+  state.box = [];
+  for (const def of CARDS) {
+    const rest = free.get(def.id)!;
+    if (def.pile === 'always') state.piles[def.id] = rest;
+    else if (def.pile === 'starter') state.box.push(...rest);
+    else if (layout.centerDeck) state.opponentCards.push(...rest);
+    else state.centerDeck.push(...rest);
+  }
+  state.runes = layout.runes ?? 0;
+  state.power = layout.power ?? 0;
+  state.honorPool = layout.honorPool ?? 50;
+  state.honorTokens = layout.honorTokens ?? { player: 0, opponent: 0 };
+  state.log = [];
+  return state;
+}
+
+export const names = (state: GameState, zone: readonly (CardId | null)[]) =>
+  zone.map((card) => (card === null ? null : state.cards[card]!));
+
+/** Finds a card of this kind that the action could apply to. */
+export function act(state: GameState, type: Exclude<Action['type'], 'endTurn'>, id: string): GameState {
+  const places = {
+    playCard: state.hand,
+    useConstruct: state.constructs,
+    acquire: [...state.row, state.piles[id]?.at(-1)],
+    defeat: [...state.row, state.piles[id]?.at(-1)],
+  }[type];
+  const card = places.find((place) => place != null && state.cards[place] === id);
+  if (card == null) throw new Error(`${id} is not there`);
+  return applyAction(state, { type, card });
+}
+
+export const endTurn = (state: GameState) => applyAction(state, { type: 'endTurn' });
+
+/** Every place a card can be, joined together. */
+export const allCards = (state: GameState): CardId[] =>
+  [
+    state.centerDeck,
+    state.row.filter((card) => card !== null),
+    state.void,
+    ...Object.values(state.piles),
+    state.box,
+    state.deck,
+    state.hand,
+    state.played,
+    state.constructs,
+    state.discard,
+    state.opponentCards,
+  ].flat();

@@ -1,0 +1,53 @@
+import { expect, it } from 'vitest';
+import { playRandomGame } from '../scripts/random-player.ts';
+import { applyAction, newGame } from '../src/engine/game.ts';
+import type { GameState } from '../src/engine/state.ts';
+import { definition } from '../src/engine/state.ts';
+import { allCards } from './helpers.ts';
+
+/** Returns what is wrong with a state, or null. Plain checks: expect() is slow per move. */
+function problem(state: GameState): string | null {
+  const seen = new Uint8Array(state.cards.length);
+  const cards = allCards(state);
+  for (const card of cards) seen[card]!++;
+  if (cards.length !== 151 || seen.some((count) => count !== 1)) return 'a card was lost or duplicated';
+  if (state.runes < 0 || state.power < 0 || state.honorPool < 0) return 'a resource is negative';
+  const tokens = state.honorTokens.player + state.honorTokens.opponent;
+  if (state.honorPool !== Math.max(0, 50 - tokens)) return 'the Honor Pool does not add up';
+  if (state.row.length !== 6) return 'the row does not have 6 slots';
+  if (state.row.includes(null) && state.centerDeck.length + state.void.length > 0) return 'the row was not refilled';
+  const center = [...state.centerDeck, ...state.void, ...state.row.filter((card) => card !== null)];
+  if (center.some((card) => definition(state, card).pile !== 'center')) return 'a wrong card is in the center';
+  return null;
+}
+
+it('plays 1,000 random games without breaking a rule', () => {
+  for (let seed = 0; seed < 1000; seed++) {
+    let move = 0;
+    const { state } = playRandomGame(seed, seed % 2 === 0, (current, action) => {
+      move++;
+      const found = problem(current);
+      if (found) throw new Error(`Seed ${seed}, move ${move} (${JSON.stringify(action)}): ${found}`);
+    });
+    expect(state.result).not.toBeNull();
+  }
+}, 60_000);
+
+it('gives the same game for the same seed and moves, even through JSON', () => {
+  for (let seed = 0; seed < 20; seed++) {
+    const { state, actions } = playRandomGame(seed, false);
+    let replay = newGame(seed);
+    for (const action of actions) replay = applyAction(JSON.parse(JSON.stringify(replay)), action);
+    expect(replay).toEqual(state);
+  }
+});
+
+it('never changes the state it is given', () => {
+  let before = newGame(3);
+  let copy = JSON.stringify(before);
+  playRandomGame(3, false, (after) => {
+    expect(JSON.stringify(before)).toBe(copy);
+    before = after;
+    copy = JSON.stringify(after);
+  });
+});
