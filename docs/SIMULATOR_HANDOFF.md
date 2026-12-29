@@ -1,12 +1,13 @@
 # Handoff: browser-based Ascension simulator
 
-Status: steps 1 to 4 of the build order are done. A full Samael game can be
-played in the browser with text cards. Card scans are step 5, next.
+Status: steps 1 to 5 of the build order are done. A full Samael game can be played in the
+browser with card scans. Nemesis mode is step 6, next.
 
 Run from the repo root (all paths here are relative to it): `npm install`, then `npm run dev`, `npm test`, `npm run typecheck` or
 `npm run build`. `npm run play-game -- 7` plays seed 7 with a simple automatic player and prints the log.
 `npm run test:browser` plays whole games in a real browser; it needs Chromium, installed with
-`npx playwright-core install chromium`.
+`npx playwright-core install chromium`. It uses stand-in pictures and never contacts the image site.
+`npm run check-images` checks the 53 real image links; run it by hand only.
 Each one re-imports the cards from the CSV first.
 
 Decided by the project owner: solo play only, two separate opponent modes (Samael and Nemesis), private use (not public), built in this repo.
@@ -213,6 +214,10 @@ How the interface works (`src/ui/`, Preact):
   the game (decided by the project owner). Saves in the browser hold only the seed and moves,
   and loading replays them. A rules change can make an old save unloadable; the page says so.
 - The interface asks the engine what is legal and never decides rules itself.
+- `src/ui/images.ts` builds every image link. Scans show in the center row and hand; other
+  places use text. A large preview opens on hover, keyboard focus, or press and hold.
+- Each card's text sits under its scan, so a missing scan needs no special handling. The browser
+  test checks that every card's text fits there.
 
 ## Build order
 
@@ -222,7 +227,7 @@ How the interface works (`src/ui/`, Preact):
 3. **Done.** Pending decisions, then all remaining card effects.
 4. **Done.** UI: center row, always-available piles, hand, played cards, Constructs, resources,
    Honor for both sides, the opponent's next two cards, log, and decision prompts. Use text cards.
-5. Hotlinked images with the text fallback.
+5. **Done.** Hotlinked images with the text fallback.
 6. Nemesis mode: opponent turn, hard mode switch, mode choice on the start screen, and a
    clear display of the trigger card and what it did.
 

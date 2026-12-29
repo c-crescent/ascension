@@ -1,5 +1,6 @@
 /**
- * Plays whole games in a real browser, using only the page.
+ * Plays whole games in a real browser, using only the page. Card images are replaced by a
+ * stand-in, so this never contacts the real image site.
  * Needs Chromium: npx playwright-core install chromium
  * Screenshots go to the folder given as the first argument, if any.
  */
@@ -7,12 +8,19 @@ import assert from 'node:assert/strict';
 import type { Browser, Page } from 'playwright-core';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
+import { CARDS } from '../src/data/cards.generated.ts';
 import { score } from '../src/engine/game.ts';
 import type { Session } from '../src/session.ts';
 import { current, deserialize } from '../src/session.ts';
+import { imageUrl } from '../src/ui/images.ts';
+import { typeLine } from '../src/ui/text.ts';
 
 const shots = process.argv[2];
 const MAX_STEPS = 1500;
+type Images = 'working' | 'blocked' | 'off';
+const IMAGE_URLS = new Set(CARDS.map(imageUrl));
+const STAND_IN =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="590" height="830"><rect width="590" height="830" fill="#476"/><circle cx="295" cy="280" r="180" fill="#fc6"/></svg>';
 
 const saved = async (page: Page): Promise<Session> => {
   const text = await page.evaluate(() => localStorage.getItem('ascension-simulator'));
@@ -37,17 +45,29 @@ async function check(page: Page): Promise<void> {
   assert(overflow <= 0, `the page is ${overflow}px too wide`);
 }
 
-async function open(browser: Browser, url: string, seed: number, width: number, height: number) {
+async function open(browser: Browser, url: string, seed: number, width: number, height: number, images: Images = 'working') {
   const page = await browser.newPage({ viewport: { width, height } });
   const problems: string[] = [];
+  // Everything outside the test server is answered here, so nothing reaches the internet.
+  await page.route(
+    (address) => !address.href.startsWith(url),
+    (route) => {
+      const address = route.request().url();
+      if (images === 'off' || !IMAGE_URLS.has(address)) problems.push(`Outside request: ${address}`);
+      return images === 'working'
+        ? route.fulfill({ contentType: 'image/svg+xml', body: STAND_IN })
+        : route.abort();
+    },
+  );
   page.on('pageerror', (error) => problems.push(String(error)));
   page.on('console', (message) => {
+    if (images === 'blocked' && message.text().includes('net::ERR_FAILED')) return;
     if (message.type() === 'error' || message.type() === 'warning') problems.push(message.text());
   });
-  page.on('request', (request) => {
-    if (!/^(data:|blob:)/.test(request.url()) && !request.url().startsWith(url)) problems.push(`Outside request: ${request.url()}`);
-  });
   page.setDefaultTimeout(5000);
+  if (images === 'off') {
+    await page.addInitScript(() => localStorage.setItem('ascension-simulator-images', 'off'));
+  }
   await page.goto(url);
   await page.getByLabel('Seed').fill(String(seed));
   await page.getByRole('button', { name: 'Start game' }).click();
@@ -55,8 +75,8 @@ async function open(browser: Browser, url: string, seed: number, width: number, 
 }
 
 /** Clicks through a game: choices, then the hand, Constructs, then the priciest card. */
-async function playByMouse(browser: Browser, url: string, name: string, seed: number, width: number, height: number) {
-  const { page, problems } = await open(browser, url, seed, width, height);
+async function playByMouse(browser: Browser, url: string, name: string, seed: number, width: number, height: number, images: Images) {
+  const { page, problems } = await open(browser, url, seed, width, height, images);
   await shoot(page, `${name}-start`);
   if (width > 1000) {
     const hidden = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
@@ -107,7 +127,7 @@ async function playByMouse(browser: Browser, url: string, name: string, seed: nu
   assert.equal((await saved(page)).actions.length, 0);
   assert.deepEqual(problems, []);
   await page.close();
-  return `${name}: ${moves} moves, ${choices} choices, then undone to the start`;
+  return `${name}, images ${images}: ${moves} moves, ${choices} choices, then undone to the start`;
 }
 
 /** Plays with Tab and Enter only. After every move, focus must land somewhere useful. */
@@ -167,16 +187,127 @@ async function smallThings(browser: Browser, url: string) {
   return 'small things: reminder, cancel, bad seed, damaged save';
 }
 
+/** Scans, their fallback, the switch, and the preview by mouse, keyboard and long press. */
+async function cardImages(browser: Browser, url: string) {
+  const working = await open(browser, url, 21, 1366, 768);
+  const blocked = await open(browser, url, 21, 1366, 768, 'blocked');
+  const { page } = working;
+  const row = page.locator('.row .card');
+  const preview = page.locator('.preview');
+  await page.waitForFunction(() => document.querySelectorAll('.with-scan .scan.ready').length === 11);
+  await blocked.page.waitForFunction(() => document.querySelectorAll('.scan').length === 0);
+
+  // Cards take the same space with and without their scan, so nothing jumps.
+  const boxes = (target: Page) =>
+    target.locator('.card').evaluateAll((cards) => cards.map((card) => JSON.stringify(card.getBoundingClientRect())));
+  assert.deepEqual(await boxes(page), await boxes(blocked.page));
+  // Without scans, the text of every card must fit in the space kept for its picture.
+  for (const [width, height] of [[1366, 768], [1600, 1000], [390, 844]] as const) {
+    await blocked.page.setViewportSize({ width, height });
+    const tooLong = await blocked.page.locator('.with-scan .face').first().evaluate((face, cards) => {
+      const original = face.innerHTML;
+      const [kind, text] = [face.querySelector('.kind')!, face.querySelector('.text')!];
+      const found = cards.filter((card) => {
+        kind.textContent = card.kind;
+        text.textContent = card.text;
+        return face.scrollHeight > face.clientHeight || face.scrollWidth > face.clientWidth;
+      });
+      face.innerHTML = original;
+      return found.map((card) => card.name);
+    }, CARDS.map((card) => ({ name: card.name, kind: typeLine(card), text: card.text })));
+    assert.deepEqual(tooLong, [], `text fits at ${width} x ${height}`);
+    const heights = await blocked.page.locator('.row .face').evaluateAll((faces) => faces.map((face) => face.clientHeight));
+    assert.equal(new Set(heights).size, 1, 'all pictures are the same size');
+  }
+  await blocked.page.setViewportSize({ width: 1366, height: 768 });
+  // The rules text stays in the page for screen readers, under the scan.
+  const first = current(await saved(page)).row[0]!;
+  const id = current(await saved(page)).cards[first]!;
+  const { text } = CARDS.find((card) => card.id === id)!;
+  assert((await row.first().innerText()).includes(text));
+
+  const previewIsClear = async (card: typeof row) => {
+    await page.locator(`[data-preview=${await card.getAttribute('data-card')}]`).waitFor();
+    const [a, b] = [(await card.boundingBox())!, (await preview.boundingBox())!];
+    const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+    assert(apart, 'the preview does not cover its card');
+    assert(b.width > 200, 'the preview is large');
+  };
+  const previewIsVisible = async (target: Page, card: typeof row) =>
+    target.locator(`[data-preview=${await card.getAttribute('data-card')}]`).waitFor();
+  for (const index of [0, 5]) {
+    await row.nth(index).hover();
+    await previewIsClear(row.nth(index));
+  }
+  await page.mouse.move(2, 2);
+  await preview.waitFor({ state: 'detached' });
+  await page.locator('.piles .card').first().hover();
+  await preview.waitFor();
+  await page.mouse.move(2, 2);
+
+  await page.keyboard.press('Tab');
+  for (let tabs = 0; !(await row.first().evaluate((card) => card === document.activeElement)); tabs++) {
+    assert(tabs < 20, 'Tab reaches the center row');
+    await page.keyboard.press('Tab');
+  }
+  await previewIsClear(row.first());
+
+  // Blocked images: the preview shows the text instead.
+  await blocked.page.locator('.row .card').first().hover();
+  assert((await blocked.page.locator('.preview').innerText()).includes(text));
+
+  // The switch stops the images at once and is remembered.
+  await page.getByLabel('Card images').click();
+  assert.equal(await page.locator('.scan').count(), 0);
+  await row.first().hover();
+  await page.waitForTimeout(300);
+  assert.equal(await preview.count(), 0);
+  await page.reload();
+  assert.equal(await page.getByLabel('Card images').isChecked(), false);
+  assert.equal(await page.locator('.scan').count(), 0);
+
+  // Press and hold on a phone shows the preview without playing the card. A tap plays it.
+  const phone = await open(browser, url, 21, 390, 844);
+  const card = phone.page.locator('.hand .card').first();
+  await card.scrollIntoViewIfNeeded();
+  await phone.page.mouse.move(1, 1); // A phone has no pointer resting on another card.
+  await phone.page.locator('.preview').waitFor({ state: 'detached' });
+  const touch = (type: string) =>
+    card.evaluate((element, event) => {
+      const { x, y } = element.getBoundingClientRect();
+      element.dispatchEvent(new PointerEvent(event, { bubbles: true, pointerType: 'touch', clientX: x + 5, clientY: y + 5 }));
+      if (event === 'pointerup') element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    }, type);
+  await touch('pointerdown');
+  await phone.page.waitForTimeout(600);
+  await previewIsVisible(phone.page, card);
+  await shoot(phone.page, 'phone-preview');
+  await touch('pointerup');
+  assert.equal(await phone.page.locator('.preview').count(), 0);
+  assert.equal((await saved(phone.page)).actions.length, 0, 'looking at a card does not play it');
+  await touch('pointerdown');
+  await touch('pointerup');
+  assert.equal((await saved(phone.page)).actions.length, 1, 'a tap plays the card');
+
+  for (const { page: open, problems } of [working, blocked, phone]) {
+    assert.deepEqual(problems, []);
+    await open.close();
+  }
+  return 'card images: scans, fallback, switch, and preview by mouse, keyboard and long press';
+}
+
 const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
 const browser = await chromium.launch();
 try {
   const url = server.resolvedUrls!.local[0]!;
   const results = await Promise.all([
-    playByMouse(browser, url, 'laptop', 11, 1366, 768),
-    playByMouse(browser, url, 'phone', 12, 390, 844),
+    playByMouse(browser, url, 'laptop', 11, 1366, 768, 'working'),
+    playByMouse(browser, url, 'laptop-no-images', 14, 1366, 768, 'off'),
+    playByMouse(browser, url, 'phone', 12, 390, 844, 'blocked'),
     playByKeyboard(browser, url, 13),
     smallThings(browser, url),
+    cardImages(browser, url),
   ]);
   console.log(results.join('\n'));
 } finally {

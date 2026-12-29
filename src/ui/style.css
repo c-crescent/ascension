@@ -89,6 +89,14 @@ aside { grid-area: side; align-self: start; position: sticky; top: 0; height: ca
   cursor: default;
 }
 .row .card { width: auto; }
+.face { display: contents; }
+.with-scan { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto auto 1fr; gap: 1px 6px; min-height: 0; -webkit-touch-callout: none; user-select: none; touch-action: manipulation; }
+.with-scan .face { order: -1; position: relative; display: flex; flex-direction: column; gap: 3px; grid-column: 1 / -1; min-height: 0; overflow: hidden; aspect-ratio: 590 / 830; margin: -7px -8px 4px; padding: 5px 7px; font-size: 11px; line-height: 1.17; background: var(--bg); }
+.with-scan .name, .with-scan .note { grid-column: 1 / -1; }
+.card.with-scan .foot { display: contents; }
+.with-scan .note { color: var(--soft); align-self: end; }
+.scan { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; opacity: 0; }
+.scan.ready { opacity: 1; }
 .enlightened { --tint: #5b9bf0; }
 .lifebound { --tint: #5cc06a; }
 .mechana { --tint: #c98a4b; }
@@ -129,6 +137,17 @@ summary { cursor: pointer; }
 .log .turn { margin-top: 8px; font-weight: 600; }
 .log .opponent { color: var(--power); }
 
+.switch { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.preview { position: fixed; z-index: 2; pointer-events: none; border-radius: 12px; overflow: hidden; background: #000; box-shadow: 0 8px 30px #000c; }
+.preview-face { position: relative; aspect-ratio: 590 / 830; padding: 14px; display: flex; flex-direction: column; gap: 8px; border-top: 6px solid var(--tint, #8b95a5); background: var(--surface); }
+.preview-face b { font-size: 17px; }
+.preview-face .kind { color: var(--soft); }
+.preview p { height: 28px; padding: 5px 12px; text-align: center; }
+
+/* On short screens, show the top of the scan: its small print is only readable in the preview. */
+@media (max-height: 880px) and (min-width: 1001px) {
+  .with-scan .face { aspect-ratio: 1 / 0.9; }
+}
 @media (max-width: 1000px) {
   .game { grid-template: 'top' auto 'main' auto 'side' auto 'bottom' auto / minmax(0, 1fr); }
   aside { position: static; height: auto; padding: 0 14px 10px; }

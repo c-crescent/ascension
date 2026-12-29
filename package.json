@@ -16,6 +16,8 @@
     "test": "vitest run",
     "pretest:browser": "npm run import-cards",
     "test:browser": "tsx scripts/browser-test.ts",
+    "precheck-images": "npm run import-cards",
+    "check-images": "tsx scripts/check-images.ts",
     "pretypecheck": "npm run import-cards",
     "typecheck": "tsc --noEmit",
     "preplay-game": "npm run import-cards",

@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { EFFECTS } from '../cards/effects.ts';
 import type { Action } from '../engine/game.ts';
 import { legalActions, score, whyIllegal } from '../engine/game.ts';
@@ -20,6 +20,8 @@ import {
   undo,
 } from '../session.ts';
 import { Card } from './Card.tsx';
+import { loadImageSetting, saveImageSetting } from './images.ts';
+import { Preview, PreviewContext, usePreview, usePreviewState } from './preview.tsx';
 import { capital, describePrompt, opponentSummary, plural } from './text.ts';
 
 const SAVE_KEY = 'ascension-simulator';
@@ -177,23 +179,56 @@ function forgotten(state: GameState): string[] {
   return reminders;
 }
 
+function ConstructInPlay({ state, card, act }: { state: GameState; card: CardId; act: (action: Action) => void }) {
+  const def = definition(state, card);
+  const preview = usePreview(def, null);
+  const imagesOn = useContext(PreviewContext) !== null;
+  const abilities = EFFECTS[def.id]?.abilities;
+  return (
+    <article class={`construct ${def.faction}`} title={imagesOn ? undefined : def.text} {...preview}>
+      <h3>{def.name}</h3>
+      {abilities?.map((ability, index) => {
+        const action: Action = { type: 'useConstruct', card, ability: index };
+        const reason = whyIllegal(state, action);
+        return (
+          <button
+            type="button"
+            key={index}
+            class={reason === null ? 'ability live' : 'ability'}
+            aria-disabled={reason !== null}
+            title={reason === null ? undefined : capital(reason)}
+            onClick={() => reason === null && act(action)}
+          >
+            {ability.label}
+            {state.used.includes(`${card}:${index}`) && ' (used)'}
+          </button>
+        );
+      }) ?? <p>{def.text}</p>}
+    </article>
+  );
+}
+
 interface GameProps {
+  images: boolean;
+  setImages: (on: boolean) => void;
   session: Session;
   update: (session: Session) => void;
   onNewGame: () => void;
 }
 
-function Game({ session, update, onNewGame }: GameProps) {
+function Game({ session, update, onNewGame, images, setImages }: GameProps) {
   const state = current(session);
   const { pending, result } = state;
   const [confirming, setConfirming] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const usedKeyboard = useRef(false);
+  const { shown, controls } = usePreviewState();
 
   // A card that leaves play takes the keyboard focus with it, so move the focus on.
   // This runs before the screen is painted, so a quick key press cannot miss it.
   useLayoutEffect(() => {
     setConfirming(false);
+    controls.hide(); // The card it belongs to may have moved.
     if (state.result) window.scrollTo(0, 0);
     if (!usedKeyboard.current || document.activeElement !== document.body) return;
     root.current
@@ -233,210 +268,202 @@ function Game({ session, update, onNewGame }: GameProps) {
   const discardOptions = pending ? pending.options.filter((card) => state.discard.includes(card)) : [];
 
   return (
-    <div
-      class={pending ? 'game choosing' : 'game'}
-      ref={root}
-      onKeyDown={() => (usedKeyboard.current = true)}
-      onPointerDown={() => (usedKeyboard.current = false)}
-    >
-      <header class="top">
-        <span>
-          Turn <b>{state.turn}</b>
-        </span>
-        <span>
-          Honor Pool <b data-pool>{state.honorPool}</b>
-        </span>
-        <Totals state={state} side="player" />
-        <Totals state={state} side="opponent" />
-        <span class="buttons">
-          <button type="button" data-undo disabled={session.actions.length === 0} onClick={() => update(undo(session))}>
-            Undo
-          </button>
-          <button type="button" onClick={onNewGame}>
-            New game
-          </button>
-        </span>
-      </header>
+    <PreviewContext.Provider value={images ? controls : null}>
+      <div
+        class={pending ? 'game choosing' : 'game'}
+        ref={root}
+        onKeyDown={() => (usedKeyboard.current = true)}
+        onPointerDown={() => (usedKeyboard.current = false)}
+      >
+        <header class="top">
+          <span>
+            Turn <b>{state.turn}</b>
+          </span>
+          <span>
+            Honor Pool <b data-pool>{state.honorPool}</b>
+          </span>
+          <Totals state={state} side="player" />
+          <Totals state={state} side="opponent" />
+          <span class="buttons">
+            <label class="switch">
+              <input
+                type="checkbox"
+                role="switch"
+                checked={images}
+                onChange={(event) => {
+                  controls.hide();
+                  setImages(event.currentTarget.checked);
+                }}
+              />
+              Card images
+            </label>
+            <button type="button" data-undo disabled={session.actions.length === 0} onClick={() => update(undo(session))}>
+              Undo
+            </button>
+            <button type="button" onClick={onNewGame}>
+              New game
+            </button>
+          </span>
+        </header>
 
-      <main>
-        <div class="messages" aria-live="polite">
-          {result && (
-            <section class="panel end">
-              <h2>{result.winner === 'player' ? 'You win!' : 'Samael wins'}</h2>
-              <p>
-                <Totals state={state} side="player" /> <Totals state={state} side="opponent" />
-              </p>
-              {result.player === result.opponent && <p>You need more Honor than Samael, so a tie is a loss.</p>}
-              <p class="hint">Seed {session.seed}</p>
-              <button type="button" class="primary" onClick={onNewGame}>
-                Play again
-              </button>
-            </section>
-          )}
-          {summary && !pending && <p class="summary">{summary}</p>}
-          {prompt && (
-            <section class="panel banner">
-              <p>
-                <b>{prompt.text}</b>
-              </p>
-              {discardOptions.length > 0 && (
-                <div class="cards" role="group" aria-label="In your discard pile">
-                  <span class="hint">In your discard pile:</span>
-                  {discardOptions.map((card) => (
-                    <Card key={card} compact card={definition(state, card)} {...behaviour(card, null, '')} />
-                  ))}
-                </div>
-              )}
-              {prompt.skip && (
-                <button type="button" data-skip onClick={() => act({ type: 'choose', card: null })}>
-                  {prompt.skip}
+        <main>
+          <div class="messages" aria-live="polite">
+            {result && (
+              <section class="panel end">
+                <h2>{result.winner === 'player' ? 'You win!' : 'Samael wins'}</h2>
+                <p>
+                  <Totals state={state} side="player" /> <Totals state={state} side="opponent" />
+                </p>
+                {result.player === result.opponent && <p>You need more Honor than Samael, so a tie is a loss.</p>}
+                <p class="hint">Seed {session.seed}</p>
+                <button type="button" class="primary" onClick={onNewGame}>
+                  Play again
                 </button>
-              )}
-            </section>
-          )}
-        </div>
-
-        <div class="center">
-          <Zone title="Center row" name="row" extra={!result && <small>Samael takes the two marked cards next</small>}>
-            {state.row.map((card, index) =>
-              card === null ? (
-                <span key={`empty-${index}`} class="card empty">
-                  Empty
-                </span>
-              ) : (
-                <Card key={card} card={definition(state, card)} marked={index >= 4 && !result} {...forSale(card)} />
-              ),
+              </section>
             )}
-          </Zone>
-          <Zone title="Always available" name="piles">
-            {Object.entries(state.piles).map(([id, pile]) => {
-              const card = pile.at(-1);
-              if (card === undefined) {
-                return (
-                  <span key={id} class="card compact empty">
-                    None left
-                  </span>
-                );
-              }
-              const props = forSale(card);
-              return (
-                <Card
-                  key={id}
-                  compact
-                  card={definition(state, card)}
-                  {...props}
-                  note={id === 'cultist' ? 'Never runs out' : `${pile.length} left`}
-                  blocked={props.note}
-                />
-              );
-            })}
-          </Zone>
-        </div>
+            {summary && !pending && <p class="summary">{summary}</p>}
+            {prompt && (
+              <section class="panel banner">
+                <p>
+                  <b>{prompt.text}</b>
+                </p>
+                {discardOptions.length > 0 && (
+                  <div class="cards" role="group" aria-label="In your discard pile">
+                    <span class="hint">In your discard pile:</span>
+                    {discardOptions.map((card) => (
+                      <Card key={card} compact card={definition(state, card)} {...behaviour(card, null, '')} />
+                    ))}
+                  </div>
+                )}
+                {prompt.skip && (
+                  <button type="button" data-skip onClick={() => act({ type: 'choose', card: null })}>
+                    {prompt.skip}
+                  </button>
+                )}
+              </section>
+            )}
+          </div>
 
-        <div class="mine">
-          <Zone title="Your Constructs" name="constructs">
-            {state.constructs.length === 0 && <p class="hint">None in play</p>}
-            {state.constructs.map((card) => {
-              const def = definition(state, card);
-              return (
-                <article key={card} class={`construct ${def.faction}`} title={def.text}>
-                  <h3>{def.name}</h3>
-                  {(EFFECTS[def.id]?.abilities ?? []).map((ability, index) => {
-                    const action: Action = { type: 'useConstruct', card, ability: index };
-                    const reason = whyIllegal(state, action);
-                    return (
-                      <button
-                        type="button"
-                        key={index}
-                        class={reason === null ? 'ability live' : 'ability'}
-                        aria-disabled={reason !== null}
-                        title={reason === null ? undefined : capital(reason)}
-                        onClick={() => reason === null && act(action)}
-                      >
-                        {ability.label}
-                        {state.used.includes(`${card}:${index}`) && ' (used)'}
-                      </button>
-                    );
-                  })}
-                  {!EFFECTS[def.id]?.abilities && <p>{def.text}</p>}
-                </article>
-              );
-            })}
-          </Zone>
-          <Zone title="Played this turn" name="played">
-            {state.played.length === 0 && <p class="hint">Nothing yet</p>}
-            {state.played.map((card) => (
-              <Card key={card} compact card={definition(state, card)} {...behaviour(card, null, '')} />
+          <div class="center">
+            <Zone title="Center row" name="row" extra={!result && <small>Samael takes the two marked cards next</small>}>
+              {state.row.map((card, index) =>
+                card === null ? (
+                  <span key={`empty-${index}`} class="card empty">
+                    Empty
+                  </span>
+                ) : (
+                  <Card key={card} card={definition(state, card)} marked={index >= 4 && !result} {...forSale(card)} />
+                ),
+              )}
+            </Zone>
+            <Zone title="Always available" name="piles">
+              {Object.entries(state.piles).map(([id, pile]) => {
+                const card = pile.at(-1);
+                if (card === undefined) {
+                  return (
+                    <span key={id} class="card compact empty">
+                      None left
+                    </span>
+                  );
+                }
+                const props = forSale(card);
+                return (
+                  <Card
+                    key={id}
+                    compact
+                    card={definition(state, card)}
+                    {...props}
+                    note={id === 'cultist' ? 'Never runs out' : `${pile.length} left`}
+                    blocked={props.note}
+                  />
+                );
+              })}
+            </Zone>
+          </div>
+
+          <div class="mine">
+            <Zone title="Your Constructs" name="constructs">
+              {state.constructs.length === 0 && <p class="hint">None in play</p>}
+              {state.constructs.map((card) => (
+                <ConstructInPlay key={card} state={state} card={card} act={act} />
+              ))}
+            </Zone>
+            <Zone title="Played this turn" name="played">
+              {state.played.length === 0 && <p class="hint">Nothing yet</p>}
+              {state.played.map((card) => (
+                <Card key={card} compact card={definition(state, card)} {...behaviour(card, null, '')} />
+              ))}
+            </Zone>
+          </div>
+
+          <Zone title="Your hand" name="hand">
+            {state.hand.length === 0 && <p class="hint">Empty</p>}
+            {state.hand.map((card) => (
+              <Card key={card} card={definition(state, card)} {...behaviour(card, { type: 'playCard', card }, 'Play')} />
             ))}
           </Zone>
-        </div>
+        </main>
 
-        <Zone title="Your hand" name="hand">
-          {state.hand.length === 0 && <p class="hint">Empty</p>}
-          {state.hand.map((card) => (
-            <Card key={card} card={definition(state, card)} {...behaviour(card, { type: 'playCard', card }, 'Play')} />
-          ))}
-        </Zone>
-      </main>
+        <aside>
+          <div class="piles-list">
+            <Pile title="Your deck" state={state} cards={state.deck} />
+            <Pile title="Your discard pile" state={state} cards={state.discard} />
+            <Pile title="Samael's cards" state={state} cards={state.opponentCards} />
+            <Pile title="The Void" state={state} cards={state.void} />
+          </div>
+          <Log state={state} />
+        </aside>
 
-      <aside>
-        <div class="piles-list">
-          <Pile title="Your deck" state={state} cards={state.deck} />
-          <Pile title="Your discard pile" state={state} cards={state.discard} />
-          <Pile title="Samael's cards" state={state} cards={state.opponentCards} />
-          <Pile title="The Void" state={state} cards={state.void} />
-        </div>
-        <Log state={state} />
-      </aside>
-
-      <footer class="bottom">
-        <span class="runes" data-runes>
-          Runes <b>{state.runes}</b>
-        </span>
-        {state.mechanaRunes > 0 && (
-          <span class="runes">
-            Mechana Constructs only <b>{state.mechanaRunes}</b>
+        <footer class="bottom">
+          <span class="runes" data-runes>
+            Runes <b>{state.runes}</b>
           </span>
-        )}
-        <span class="power" data-power>
-          Power <b>{state.power}</b>
-        </span>
-        {state.constructDiscount > 0 && <span>Next Construct costs {state.constructDiscount} less</span>}
-        {state.extraTurns > 0 && <span>Extra turn next</span>}
-        <span class="buttons">
-          {reminders.length > 0 ? (
-            <>
-              <span role="status">You can still {reminders.join(', ')}.</span>
-              <button type="button" onClick={() => setConfirming(false)}>
-                Keep playing
-              </button>
-              <button type="button" class="primary end-turn" onClick={() => act({ type: 'endTurn' })}>
-                End anyway
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                data-play-all
-                disabled={pending !== null || result !== null || state.hand.length === 0}
-                onClick={() => update(playAll(session))}
-              >
-                Play all
-              </button>
-              <button
-                type="button"
-                class="primary end-turn"
-                disabled={pending !== null || result !== null}
-                onClick={() => (forgotten(state).length > 0 ? setConfirming(true) : act({ type: 'endTurn' }))}
-              >
-                End turn
-              </button>
-            </>
+          {state.mechanaRunes > 0 && (
+            <span class="runes">
+              Mechana Constructs only <b>{state.mechanaRunes}</b>
+            </span>
           )}
-        </span>
-      </footer>
-    </div>
+          <span class="power" data-power>
+            Power <b>{state.power}</b>
+          </span>
+          {state.constructDiscount > 0 && <span>Next Construct costs {state.constructDiscount} less</span>}
+          {state.extraTurns > 0 && <span>Extra turn next</span>}
+          <span class="buttons">
+            {reminders.length > 0 ? (
+              <>
+                <span role="status">You can still {reminders.join(', ')}.</span>
+                <button type="button" onClick={() => setConfirming(false)}>
+                  Keep playing
+                </button>
+                <button type="button" class="primary end-turn" onClick={() => act({ type: 'endTurn' })}>
+                  End anyway
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  data-play-all
+                  disabled={pending !== null || result !== null || state.hand.length === 0}
+                  onClick={() => update(playAll(session))}
+                >
+                  Play all
+                </button>
+                <button
+                  type="button"
+                  class="primary end-turn"
+                  disabled={pending !== null || result !== null}
+                  onClick={() => (forgotten(state).length > 0 ? setConfirming(true) : act({ type: 'endTurn' }))}
+                >
+                  End turn
+                </button>
+              </>
+            )}
+          </span>
+        </footer>
+        <Preview shown={shown} />
+      </div>
+    </PreviewContext.Provider>
   );
 }
 
@@ -445,6 +472,7 @@ export function App() {
   const [session, setSession] = useState(loaded.session);
   const [choosingNew, setChoosingNew] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
+  const [images, setImages] = useState(loadImageSetting);
 
   const update = (next: Session) => {
     setSession(next);
@@ -467,7 +495,16 @@ export function App() {
   return (
     <>
       {saveFailed && <p role="alert">This browser is not saving your game.</p>}
-      <Game session={session} update={update} onNewGame={() => setChoosingNew(true)} />
+      <Game
+        session={session}
+        update={update}
+        onNewGame={() => setChoosingNew(true)}
+        images={images}
+        setImages={(on) => {
+          setImages(on);
+          saveImageSetting(on);
+        }}
+      />
     </>
   );
 }
