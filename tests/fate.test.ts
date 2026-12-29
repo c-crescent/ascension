@@ -1,16 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { playRandomGame } from '../scripts/random-player.ts';
-import { ALL_SETS } from '../src/data/sets.ts';
 import { newGame } from '../src/engine/game.ts';
 import type { GameState } from '../src/engine/state.ts';
 import { definition } from '../src/engine/state.ts';
-import { act, arrange as arrangeBase, choose, endTurn, names, options, pick } from './helpers.ts';
+import { act, arrange as arrangeBase, choose, endTurn, names, options, pick, WITH_FALLEN } from './helpers.ts';
 
 type Layout = Parameters<typeof arrangeBase>[0];
 const QUIET = ['wolf-shaman', 'arha-initiate', 'spike-vixen', 'demon-slayer', 'landtalker', 'tormented-soul'];
 /** The center deck's last card is drawn first. Every other card is out of the way. */
 const arrange = (layout: Layout) =>
-  arrangeBase({ sets: ALL_SETS, row: QUIET, centerDeck: [], deck: Array(12).fill('mystic'), power: 20, ...layout });
+  arrangeBase({ sets: WITH_FALLEN, row: QUIET, centerDeck: [], deck: Array(12).fill('mystic'), power: 20, ...layout });
 /** Defeats Tormented Soul, on the far right, so the given cards arrive on the left. */
 const reveal = (centerDeck: string[], layout: Layout = {}) =>
   act(arrange({ ...layout, centerDeck }), 'defeat', 'tormented-soul');
@@ -133,7 +132,7 @@ describe('order', () => {
   it('comes after the first hand, for the cards dealt at the start', () => {
     let found = 0;
     for (let seed = 0; seed < 60; seed++) {
-      const state = newGame(seed, 'samael', 50, ALL_SETS);
+      const state = newGame(seed, 'samael', 50, WITH_FALLEN);
       const events = state.log.map((entry) => entry.type);
       if (!events.includes('fate')) continue;
       found++;
@@ -175,7 +174,7 @@ it('is always answered before the next action, in whole games', () => {
     playRandomGame(seed, 'saver', (state) => {
       if (state.pending?.step.fateOf !== undefined) asked++;
       if (state.pending === null) expect(state.fates).toEqual([]);
-    }, 'nemesis', 50, ALL_SETS);
+    }, 'nemesis', 50, WITH_FALLEN);
   }
   expect(asked).toBeGreaterThan(20);
 });

@@ -7,6 +7,8 @@ export type LogEvent =
   | { type: 'play' | 'use' | 'acquire' | 'defeat'; side: Side; card: CardId }
   /** by: the card that banished it by itself, if the player did not choose to. */
   | { type: 'banish'; card: CardId; by?: CardId }
+  /** event: a new current Event. destroy: from play to the discard pile. trophy: banished for its effect. */
+  | { type: 'event' | 'destroy' | 'trophy' | 'under' | 'fromVoid'; card: CardId }
   | { type: 'discard' | 'copy' | 'toHand' | 'toDeck' | 'name' | 'reveal' | 'fate' | 'toBottom'; card: CardId }
   /** What the Nemesis does: discard from the row, reveal the trigger, make the player lose cards. */
   | { type: 'nemesisDiscard' | 'trigger' | 'lose'; card: CardId }
@@ -42,6 +44,16 @@ export function describeLog(state: GameState, entry: LogEntry): string {
       return `${entry.by === undefined ? 'You' : name(entry.by)} banished ${name(entry.card)}`;
     case 'discard':
       return `You discarded ${name(entry.card)}`;
+    case 'event':
+      return `New Event: ${name(entry.card)}`;
+    case 'destroy':
+      return `You destroyed ${name(entry.card)}`;
+    case 'trophy':
+      return `You used your ${name(entry.card)} Trophy`;
+    case 'under':
+      return `You put ${name(entry.card)} under Dreamer's Glass`;
+    case 'fromVoid':
+      return `You took ${name(entry.card)} from the Void`;
     case 'copy':
       return `You copied ${name(entry.card)}`;
     case 'toHand':

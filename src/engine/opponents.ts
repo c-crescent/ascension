@@ -3,7 +3,7 @@ import { addLog } from './log.ts';
 import { randomInt } from './rng.ts';
 import type { CardId, GameState, OpponentMode } from './state.ts';
 import { definition } from './state.ts';
-import { gainHonor, refillRow, removeFrom, takeFromRow } from './zones.ts';
+import { currentEvent, dropUnder, gainHonor, refillRow, removeFrom, takeFromRow } from './zones.ts';
 
 // Everything here changes the state it is given.
 
@@ -59,6 +59,7 @@ function nemesisTakesBest(state: GameState, type: CardType): void {
 
 function playerLoses(state: GameState, zone: CardId[], card: CardId): void {
   removeFrom(zone, card);
+  if (zone === state.constructs) dropUnder(state, card);
   state.discard.push(card);
   addLog(state, { type: 'lose', card });
 }
@@ -98,9 +99,25 @@ function nemesisTurn(state: GameState, hard: boolean): void {
     gainHonor(state, 'opponent', NEMESIS_HONOR);
     return;
   }
+  const act = { do: 'nemesisActs', trigger, hard } as const;
+  if (definition(state, trigger).type === 'construct' && state.constructs.length > 0 && savior(state) !== undefined) {
+    state.steps.unshift({ do: 'saveConstruct' }, act);
+  } else {
+    nemesisActs(state, act);
+  }
+}
+
+/** The Fanatic that can save a Construct from being destroyed now, if there is one. */
+export const savior = (state: GameState): CardId | undefined =>
+  currentEvent(state) === 'hedron-rising'
+    ? state.trophies.find((card) => definition(state, card).id === 'fanatic')
+    : undefined;
+
+/** The second half of the Nemesis's turn. keep: a Construct the player saved. */
+export function nemesisActs(state: GameState, { trigger, hard, keep }: { trigger: CardId; hard: boolean; keep?: CardId }): void {
   const { type, faction } = definition(state, trigger);
   if (type === 'construct') {
-    for (const card of [...state.constructs]) playerLoses(state, state.constructs, card);
+    for (const card of state.constructs.filter((other) => other !== keep)) playerLoses(state, state.constructs, card);
   }
   switch (faction) {
     case null:

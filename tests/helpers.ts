@@ -1,11 +1,19 @@
 import { CARDS } from '../src/data/cards.generated.ts';
 import type { Action } from '../src/engine/game.ts';
 import { applyAction, newGame } from '../src/engine/game.ts';
+import type { SetId } from '../src/data/types.ts';
+import { printing } from '../src/engine/state.ts';
 import type { CardId, GameState } from '../src/engine/state.ts';
+
+export const WITH_FALLEN: readonly SetId[] = ['fourth-edition', 'return-of-the-fallen'];
+export const WITH_STORM: readonly SetId[] = ['fourth-edition', 'storm-of-souls'];
+export const WITH_ETERNAL: readonly SetId[] = ['fourth-edition', 'eternal'];
 
 type Zone = 'deck' | 'hand' | 'played' | 'constructs' | 'discard' | 'trophies' | 'void' | 'opponentCards' | 'opponentDiscard';
 /** Card names by definition ID. For decks, the last one is the top card. */
 type Layout = Partial<Record<Zone | 'row' | 'centerDeck', string[]>> &
+  /** Cards under each Construct in play, by its name. */
+  { event?: string; under?: Record<string, string[]> } &
   Partial<Pick<GameState, 'mode' | 'sets' | 'runes' | 'mechanaRunes' | 'power' | 'honorPool' | 'honorTokens'>>;
 
 const DEFAULT_ROW = ['mephit', 'mephit', 'mephit', 'demon-slayer', 'demon-slayer', 'muramasa'];
@@ -28,12 +36,16 @@ export function arrange(layout: Layout): GameState {
   for (const zone of ['deck', 'hand', 'played', 'constructs', 'discard', 'trophies', 'void', 'opponentCards', 'opponentDiscard'] as const) {
     state[zone] = take(layout[zone]);
   }
+  state.event = take(layout.event === undefined ? [] : [layout.event])[0] ?? null;
+  for (const [id, cards] of Object.entries(layout.under ?? {})) {
+    state.under[state.constructs.find((card) => state.cards[card] === id)!] = take(cards);
+  }
   const row = take(layout.row ?? DEFAULT_ROW);
   state.row = [...Array<null>(6 - row.length).fill(null), ...row];
   state.centerDeck = take(layout.centerDeck);
   state.box = [];
   for (const def of CARDS) {
-    if (!state.sets.includes(def.set)) continue;
+    if (!state.sets.includes(def.set) || printing(def.id, state.sets) !== def) continue;
     const rest = free.get(def.id)!;
     if (def.pile === 'always') state.piles[def.id] = rest;
     else if (def.pile === 'starter') state.box.push(...rest);
@@ -46,7 +58,7 @@ export function arrange(layout: Layout): GameState {
   state.honorPool = layout.honorPool ?? 50;
   state.honorTokens = layout.honorTokens ?? { player: 0, opponent: 0 };
   // A Fate in the starting row may have left something behind.
-  Object.assign(state, { log: [], steps: [], fates: [], pending: null, used: [] });
+  Object.assign(state, { log: [], steps: [], fates: [], pending: null, used: [], defeatNext: false });
   return state;
 }
 
@@ -56,13 +68,14 @@ export const names = (state: GameState, zone: readonly (CardId | null)[]) =>
 /** Finds a card of this kind that the action could apply to. */
 export function act(
   state: GameState,
-  type: 'playCard' | 'useConstruct' | 'acquire' | 'defeat',
+  type: 'playCard' | 'useConstruct' | 'useCard' | 'acquire' | 'defeat',
   id: string,
   ability = 0,
 ): GameState {
   const places = {
     playCard: state.hand,
     useConstruct: state.constructs,
+    useCard: [...state.trophies, ...state.traders],
     acquire: [...state.row, state.piles[id]?.at(-1)],
     defeat: [...state.row, state.piles[id]?.at(-1)],
   }[type];
@@ -102,6 +115,8 @@ export const allCards = (state: GameState): CardId[] =>
     state.constructs,
     state.discard,
     state.trophies,
+    ...Object.values(state.under),
+    state.event === null ? [] : [state.event],
     state.opponentCards,
     state.opponentDiscard,
   ].flat();

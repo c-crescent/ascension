@@ -1,16 +1,24 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ALL_SETS, BASE_SETS, isPlayable, setNames } from '../src/data/sets.ts';
+import { CARDS } from '../src/data/cards.generated.ts';
+import { ALL_SETS, BASE_SETS, isPlayable, setNames, SUGGESTED_SETS } from '../src/data/sets.ts';
 import { newGame } from '../src/engine/game.ts';
+import type { GameState } from '../src/engine/state.ts';
 import { definition } from '../src/engine/state.ts';
 import { current, deserialize, serialize, startSession } from '../src/session.ts';
-import { allCards } from './helpers.ts';
+import { allCards, WITH_ETERNAL, WITH_FALLEN, WITH_STORM } from './helpers.ts';
 
 describe('card sets', () => {
   it.each([
     ['Fourth Edition', BASE_SETS, 100, 151],
-    ['Fourth Edition + Return of the Fallen', ALL_SETS, 165, 216],
-  ])('deals %s', (name, sets, center, all) => {
+    ['Fourth Edition + Return of the Fallen', WITH_FALLEN, 165, 216],
+    ['Fourth Edition + Storm of Souls', WITH_STORM, 201, 258],
+    ['Fourth Edition + Eternal', WITH_ETERNAL, 163, 214],
+    ['Fourth Edition + Return of the Fallen + Storm of Souls', ALL_SETS.slice(0, 3), 266, 323],
+    ['Fourth Edition + Return of the Fallen + Eternal', ['fourth-edition', 'return-of-the-fallen', 'eternal'], 220, 271],
+    ['Fourth Edition + Storm of Souls + Eternal', ['fourth-edition', 'storm-of-souls', 'eternal'], 252, 309],
+    ['Fourth Edition + Return of the Fallen + Storm of Souls + Eternal', ALL_SETS, 309, 366],
+  ] as const)('deals %s', (name, sets, center, all) => {
     expect(setNames(sets)).toBe(name);
     for (let seed = 0; seed < 20; seed++) {
       const state = newGame(seed, 'samael', 50, sets);
@@ -20,8 +28,32 @@ describe('card sets', () => {
     }
   });
 
+  it("use Eternal's printing of a shared card, with the other set's number of copies", () => {
+    const copies = (state: GameState, id: string) => state.cards.filter((other) => other === id).length;
+    const all = newGame(1, 'samael', 50, ALL_SETS);
+    const without = newGame(1, 'samael', 50, ALL_SETS.slice(0, 3));
+    const alone = newGame(1, 'samael', 50, WITH_ETERNAL);
+    const shared = CARDS.filter(({ id, set }) => set !== 'eternal' && CARDS.some((other) => other.set === 'eternal' && other.id === id));
+    expect(shared).toHaveLength(20);
+    for (const { id, copies: count } of shared) {
+      expect([copies(all, id), copies(without, id)], id).toEqual([count, count]);
+      expect([definition(all, all.cards.indexOf(id)).set, definition(without, without.cards.indexOf(id)).set]).not.toContain(undefined);
+      expect(definition(all, all.cards.indexOf(id)).set).toBe('eternal');
+      expect(definition(without, without.cards.indexOf(id)).set).not.toBe('eternal');
+    }
+    // A set that is off cannot give its number, so Eternal brings the card itself.
+    for (const { id, copies: count } of CARDS.filter(({ set }) => set === 'eternal')) {
+      const other = CARDS.find((card) => card.id === id && card.set === 'fourth-edition');
+      expect(copies(alone, id), id).toBe(other?.copies ?? count);
+    }
+  });
+
+  it('start with Fourth Edition and Eternal on', () => {
+    expect(SUGGESTED_SETS).toEqual(['fourth-edition', 'eternal']);
+  });
+
   it('are saved with the game', () => {
-    const session = startSession(9, 'nemesis', 100, ALL_SETS);
+    const session = startSession(9, 'nemesis', 100, WITH_FALLEN);
     const loaded = deserialize(serialize(session));
     expect(loaded).toEqual(session);
     expect(current(loaded!).cards).toHaveLength(216);
@@ -37,6 +69,20 @@ describe('card sets', () => {
     }
   });
 });
+
+const SAVES_03 = JSON.parse(readFileSync(new URL('./fixtures/saves-0.3.json', import.meta.url), 'utf8')) as {
+  save: { mode: string };
+  position: object;
+}[];
+
+it.each(SAVES_03.map(({ save, position }) => [save.mode, save, position] as const))(
+  'loads a game saved in 0.3 against %s to the same position',
+  (_mode, save, position) => {
+    const session = deserialize(JSON.stringify(save));
+    expect(session!.sets).toEqual(WITH_FALLEN);
+    expect(current(session!)).toMatchObject(position);
+  },
+);
 
 const OLD_SAVES = JSON.parse(readFileSync(new URL('./fixtures/saves-0.2.json', import.meta.url), 'utf8')) as {
   save: { mode: string };

@@ -1,9 +1,10 @@
+import type { Ability } from '../cards/effects.ts';
 import { EFFECTS } from '../cards/effects.ts';
 import { addLog } from './log.ts';
 import type { CardId, GameState } from './state.ts';
 import { definition } from './state.ts';
 import type { Step } from './steps.ts';
-import { gainHonor, refillRow, removeFrom, takeFromRow } from './zones.ts';
+import { currentEvent, dropUnder, gainHonor, refillRow, removeFrom, takeFromRow } from './zones.ts';
 
 // These helpers change the state they are given. Only call them on a copy.
 
@@ -19,18 +20,48 @@ export function controls(state: GameState, id: string): CardId[] {
   return state.constructs.filter((card) => definition(state, card).id === id);
 }
 
-/** The only place that decides this, because Hedron Link Device and Dimension Diver change it. */
+/** The only place that decides this, because some cards and an Event change it. */
 export function isMechanaConstruct(state: GameState, card: CardId): boolean {
   const { type, faction } = definition(state, card);
   if (type !== 'construct') return false;
-  return faction === 'mechana' || state.allMechana || controls(state, 'hedron-link-device').length > 0;
+  return (
+    faction === 'mechana' ||
+    state.allMechana ||
+    controls(state, 'hedron-link-device').length > 0 ||
+    currentEvent(state) === 'hedron-rising'
+  );
 }
+
+export const isLifebound = (state: GameState, card: CardId) =>
+  definition(state, card).faction === 'lifebound' || state.alsoLifebound.includes(card);
+
+/** In the center row, or in the Void when a card lets the player use it as if it were. */
+const countsAsRow = (state: GameState, card: CardId) => state.row.includes(card) || state.void.includes(card);
+
+const isCultOf = (state: GameState, card: CardId) =>
+  currentEvent(state) === 'rise-of-the-cult' && ['cultist', 'fanatic'].includes(definition(state, card).id);
+
+/** Power a Monster has now, before discounts. Limits such as "4 Power or less" look at this. */
+export function powerCost(state: GameState, card: CardId): number {
+  const { cost } = definition(state, card);
+  if (cost === null || !('power' in cost)) throw new Error('Card has no Power cost');
+  return cost.power + (isCultOf(state, card) ? 1 : 0);
+}
+
+/** Power to pay for a Monster, after discounts. */
+export const powerPrice = (state: GameState, card: CardId) =>
+  Math.max(0, powerCost(state, card) - (countsAsRow(state, card) ? state.powerDiscount : 0));
 
 /** Runes to pay for a Hero or Construct, after discounts. */
 export function runePrice(state: GameState, card: CardId): number {
-  const { cost, type } = definition(state, card);
+  const { cost, type, honor } = definition(state, card);
   if (cost === null || !('runes' in cost)) throw new Error('Card has no Rune cost');
-  return type === 'construct' ? Math.max(0, cost.runes - state.constructDiscount) : cost.runes;
+  if (type === 'construct') {
+    const discount = state.constructDiscount + (isMechanaConstruct(state, card) ? state.mechanaDiscount : 0);
+    return Math.max(0, cost.runes - discount);
+  }
+  const price = state.heroesForHonor && countsAsRow(state, card) ? Math.min(cost.runes, honor) : cost.runes;
+  return Math.max(0, price - state.heroDiscount);
 }
 
 export function spendableRunes(state: GameState, card: CardId): number {
@@ -41,7 +72,7 @@ export function spendableRunes(state: GameState, card: CardId): number {
 export function whyUnaffordable(state: GameState, card: CardId): string | null {
   const { cost } = definition(state, card);
   if (cost === null) return 'has no cost';
-  if ('power' in cost) return cost.power <= state.power ? null : 'not enough Power';
+  if ('power' in cost) return powerPrice(state, card) <= state.power ? null : 'not enough Power';
   return runePrice(state, card) <= spendableRunes(state, card) ? null : 'not enough Runes';
 }
 
@@ -50,7 +81,7 @@ export function buy(state: GameState, card: CardId, defeated?: 'centerBottom'): 
   const { cost } = definition(state, card);
   if (cost === null) throw new Error('Card has no cost');
   if ('power' in cost) {
-    state.power -= cost.power;
+    state.power -= powerPrice(state, card);
     defeatCard(state, card, defeated);
     return;
   }
@@ -64,7 +95,7 @@ export function buy(state: GameState, card: CardId, defeated?: 'centerBottom'): 
 
 /** Moves an available Hero or Construct to the player. Payment is separate. */
 export function acquireCard(state: GameState, card: CardId, to: 'discard' | 'deckTop' | 'hand'): void {
-  const { id, type } = definition(state, card);
+  const { id, type, faction } = definition(state, card);
   addLog(state, { type: 'acquire', side: 'player', card });
   state.tookCard = true;
   if (state.row.includes(card)) {
@@ -78,40 +109,96 @@ export function acquireCard(state: GameState, card: CardId, to: 'discard' | 'dec
     (to === 'hand' ? state.hand : state.deck).push(card);
   }
 
+  const isMechana = isMechanaConstruct(state, card);
   if (type === 'construct') state.constructDiscount = 0;
-  if (to !== 'discard') return;
+  if (type === 'hero') state.heroDiscount = 0;
+  if (isMechana) state.mechanaDiscount = 0;
+  if (isMechana || faction === 'mechana') {
+    for (const gargoyle of controls(state, 'workshop-gargoyle')) {
+      if (useTrigger(state, gargoyle)) gainHonor(state, 'player', 1);
+    }
+  }
+  if (to === 'discard') offerToMove(state, card, isMechana);
+}
+
+/** Marks a Construct's once-per-turn trigger as used. False if it already was. */
+export function useTrigger(state: GameState, card: CardId): boolean {
+  if (state.used.includes(`${card}:trigger`)) return false;
+  state.used.push(`${card}:trigger`);
+  return true;
+}
+
+/** Asks whether to move a card that was just acquired, if something of the player's can. */
+function offerToMove(state: GameState, card: CardId, isMechana: boolean): void {
+  type Offer = { do: 'moveAcquired'; card: CardId; by: CardId; to: 'hand' | 'deckTop' };
+  const offers: Offer[] = [];
+  const add = (by: CardId | undefined, to: Offer['to']) => {
+    if (by !== undefined) offers.push({ do: 'moveAcquired', card, by, to });
+  };
   const unused = (id: string) => controls(state, id).find((other) => !state.used.includes(`${other}:trigger`));
-  const by = isMechanaConstruct(state, card) ? unused('rocket-courier-x-99') : type === 'hero' ? unused('stone-circle') : undefined;
-  if (by !== undefined) state.steps.unshift({ do: 'moveAcquired', card, by, to: type === 'hero' ? 'deckTop' : 'hand' });
+  if (isMechana) add(unused('rocket-courier-x-99'), 'hand');
+  if (definition(state, card).type === 'hero') {
+    add(unused('eye-of-destiny'), 'hand');
+    add(unused('stone-circle'), 'deckTop');
+    add(state.heroMovers[0], 'deckTop');
+  }
+  if (offers.length < 2) {
+    state.steps.unshift(...offers);
+    return;
+  }
+  state.steps.unshift({
+    do: 'chooseOne',
+    card,
+    about: 'move',
+    choices: [
+      ...offers.map((offer) => ({
+        label: `${definition(state, offer.by).name}: ${offer.to === 'hand' ? 'into your Hand' : 'on top of your Deck'}`,
+        steps: [{ ...offer, do: 'moveNow' as const }],
+      })),
+      { label: 'Leave it in the Discard Pile', steps: [] },
+    ],
+  });
+}
+
+/** Moves a card that was just acquired, using up what allows it. */
+export function moveAcquired(state: GameState, card: CardId, by: CardId, to: 'hand' | 'deckTop'): void {
+  removeFrom(state.discard, card);
+  (to === 'hand' ? state.hand : state.deck).push(card);
+  if (state.heroMovers.includes(by)) removeFrom(state.heroMovers, by);
+  else state.used.push(`${by}:trigger`);
+  addLog(state, { type: to === 'hand' ? 'toHand' : 'toDeck', card });
 }
 
 /**
  * Defeats a Monster in the row, the piles or the Void. Payment is separate.
  * `to` is where a Monster from the Void goes, if it does not stay there.
+ * `revealed`: it is in the Void only because it was revealed, so it does not count as a center row card.
  */
-export function defeatCard(state: GameState, card: CardId, to?: 'centerBottom'): void {
-  const { id, rewardHonor } = definition(state, card);
+export function defeatCard(state: GameState, card: CardId, to?: 'centerBottom', revealed = false): void {
+  const { id, rewardHonor, trophy } = definition(state, card);
   addLog(state, { type: 'defeat', side: 'player', card });
   state.tookCard = true;
   const slot = state.row.indexOf(card);
   const neighbors = slot === -1 ? [] : neighborsOf(state, card);
-  // A Monster that is in neither place is the Cultist, which never leaves.
-  const fromCenter = slot !== -1 || state.void.includes(card);
-  const hasSamael = state.trophies.length > 0;
+  // A Monster that is in neither place is a Cultist or Fanatic.
+  const fromCenter = !revealed && countsAsRow(state, card);
+  const isInFront = (other: string) => state.trophies.some((mine) => definition(state, mine).id === other);
+  const hasSamael = isInFront('samael-the-fallen');
+  const kept = id === 'samael-the-fallen' || (trophy === true && (id !== 'fanatic' || !isInFront('fanatic')));
+  // The Event that counts is the one before the row refills, but the reward comes after.
+  const wasVoidRising = fromCenter && currentEvent(state) === 'void-rising';
+  const extra = isCultOf(state, card) ? 1 : 0;
 
-  if (id === 'samael-the-fallen') {
-    if (slot !== -1) takeFromRow(state, card, 'trophies');
-    else {
-      removeFrom(state.void, card);
-      state.trophies.push(card);
-    }
-  } else if (slot !== -1) {
-    takeFromRow(state, card, 'void');
+  if (slot !== -1) {
+    takeFromRow(state, card, kept ? 'trophies' : 'void');
+  } else if (kept) {
+    removeFrom(state.void.includes(card) ? state.void : state.piles[id]!, card);
+    state.trophies.push(card);
   } else if (to && !hasSamael) {
     moveDefeated(state, card, to);
   }
 
-  gainHonor(state, 'player', rewardHonor ?? 0);
+  gainHonor(state, 'player', (rewardHonor ?? 0) + extra);
   if (fromCenter) {
     state.rowMonstersDefeated++;
     if (state.rowMonstersDefeated === 1) {
@@ -119,21 +206,55 @@ export function defeatCard(state: GameState, card: CardId, to?: 'centerBottom'):
     }
     gainHonor(state, 'player', state.monsterBonus);
     state.monsterBonus = 0;
+    state.runes += state.monsterRunes;
+    state.monsterRunes = 0;
+    state.powerDiscount = 0;
+    for (const jar of controls(state, 'canopic-jar')) if (useTrigger(state, jar)) state.runes++;
+    if (wasVoidRising && !state.used.includes('event:void-rising')) {
+      state.used.push('event:void-rising');
+      gainHonor(state, 'player', 1);
+    }
   }
-  const steps: Step[] = [];
-  if (hasSamael && fromCenter) {
-    steps.push({
-      do: 'chooseOne',
-      card,
-      choices: [
-        { label: 'Your Discard Pile', steps: [{ do: 'moveDefeated', card, to: 'discard' }] },
-        to
-          ? { label: 'Bottom of the Center Deck', steps: [{ do: 'moveDefeated', card, to }] }
-          : { label: 'The Void', steps: [] },
-      ],
-    });
-  }
+  const choices = [
+    ...(hasSamael && fromCenter
+      ? [{ label: 'Your Discard Pile', steps: [{ do: 'moveDefeated' as const, card, to: 'discard' as const }] }]
+      : []),
+    ...(to && (hasSamael || trophy)
+      ? [{ label: 'Bottom of the Center Deck', steps: [{ do: 'moveDefeated' as const, card, to }] }]
+      : []),
+    ...(trophy && kept ? [{ label: 'In front of you', steps: [] }] : to ? [] : [{ label: 'The Void', steps: [] }]),
+  ];
+  const steps: Step[] = choices.length > 1 ? [{ do: 'chooseOne', card, choices }] : [];
   state.steps.unshift(...steps, ...(EFFECTS[id]?.steps?.(state, card, neighbors) ?? []));
+}
+
+/** Banishes a Trophy for its effect. A Fanatic goes back to its pile. */
+export function banishTrophy(state: GameState, card: CardId): void {
+  const { id, pile } = definition(state, card);
+  removeFrom(state.trophies, card);
+  (pile === 'always' ? state.piles[id]! : state.void).push(card);
+  addLog(state, { type: 'trophy', card });
+  refillRow(state);
+}
+
+/** The Trophy effect a card in front of the player has now: its own, or the current Event's. */
+export function trophyOf(state: GameState, card: CardId): Ability | undefined {
+  const { id } = definition(state, card);
+  return EFFECTS[id === 'fanatic' ? (currentEvent(state) ?? '') : id]?.trophy;
+}
+
+/** Puts a Construct into the discard pile, with anything under it. */
+export function destroyConstruct(state: GameState, card: CardId, log: 'discard' | 'destroy' = 'destroy'): void {
+  leavePlay(state, card);
+  state.discard.push(card);
+  addLog(state, { type: log, card });
+}
+
+/** Takes a Construct out of play. It is a new card if it comes back this turn. */
+export function leavePlay(state: GameState, card: CardId): void {
+  removeFrom(state.constructs, card);
+  dropUnder(state, card);
+  state.used = state.used.filter((entry) => !entry.startsWith(`${card}:`));
 }
 
 /** Takes a Monster that was just defeated from wherever it is by now to its final place. */
@@ -141,7 +262,7 @@ export function moveDefeated(state: GameState, card: CardId, to: 'discard' | 'ce
   const slot = state.row.indexOf(card);
   // Usually the Void. It is somewhere else if the Void was just reshuffled into the center deck.
   if (slot !== -1) state.row[slot] = null;
-  else removeFrom(state.void.includes(card) ? state.void : state.centerDeck, card);
+  else removeFrom([state.void, state.trophies].find((zone) => zone.includes(card)) ?? state.centerDeck, card);
   if (to === 'discard') {
     state.discard.push(card);
     addLog(state, { type: 'acquire', side: 'player', card });
@@ -170,10 +291,11 @@ export function banishCard(state: GameState, card: CardId, by?: CardId): void {
   if (index !== -1) {
     state.row[index] = null;
   } else {
-    const zone = [state.hand, state.discard, state.constructs].find((cards) => cards.includes(card));
+    const zone = [state.hand, state.discard, state.constructs, state.played].find((cards) => cards.includes(card));
     if (zone === undefined) throw new Error(`Card ${card} cannot be banished from where it is`);
     removeFrom(zone, card);
-    if (zone !== state.constructs) honor = EFFECTS[id]?.banishHonor ?? 0;
+    if (zone === state.constructs) dropUnder(state, card);
+    if (zone === state.hand || zone === state.discard) honor = EFFECTS[id]?.banishHonor ?? 0;
   }
 
   if (pile === 'starter') state.box.push(card);

@@ -6,6 +6,10 @@ export interface CardSet {
   name: string;
   /** Always in the game. It brings the starter cards and the always-available piles. */
   base?: true;
+  /** On for a player who has not chosen yet. */
+  suggested?: true;
+  /** Its printing replaces that of any other set in play, but the other set's number of copies counts. */
+  reprints?: true;
 }
 
 /**
@@ -13,11 +17,14 @@ export interface CardSet {
  * saved games depend on the order.
  */
 export const SETS: readonly CardSet[] = [
-  { id: 'fourth-edition', name: 'Fourth Edition', base: true },
+  { id: 'fourth-edition', name: 'Fourth Edition', base: true, suggested: true },
   { id: 'return-of-the-fallen', name: 'Return of the Fallen' },
+  { id: 'storm-of-souls', name: 'Storm of Souls' },
+  { id: 'eternal', name: 'Eternal', suggested: true, reprints: true },
 ];
 
 export const BASE_SETS: readonly SetId[] = SETS.filter(({ base }) => base).map(({ id }) => id);
+export const SUGGESTED_SETS: readonly SetId[] = SETS.filter(({ suggested }) => suggested).map(({ id }) => id);
 export const ALL_SETS: readonly SetId[] = SETS.map(({ id }) => id);
 
 /** "Fourth Edition + Return of the Fallen" */

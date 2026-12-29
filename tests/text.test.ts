@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_SETS } from '../src/data/sets.ts';
 import type { GameState } from '../src/engine/state.ts';
-import { act, arrange, choose, endTurn } from './helpers.ts';
+import { act, arrange, choose, endTurn, WITH_FALLEN } from './helpers.ts';
 import { describePrompt, logLines, opponentSummary } from '../src/ui/text.ts';
 
 const ROW = ['mephit', 'arha-initiate', 'wolf-shaman', 'spike-vixen', 'earth-tyrant', 'landtalker'];
@@ -63,7 +62,7 @@ it('counts repeats in the log, but keeps separate events apart', () => {
 
 describe('Return of the Fallen', () => {
   const start = (layout: Parameters<typeof arrange>[0]) =>
-    arrange({ sets: ALL_SETS, row: ['wolf-shaman', 'arha-initiate', 'spike-vixen', 'demon-slayer', 'landtalker', 'tormented-soul'], centerDeck: [], deck: ['mystic', 'militia'], power: 9, ...layout });
+    arrange({ sets: WITH_FALLEN, row: ['wolf-shaman', 'arha-initiate', 'spike-vixen', 'demon-slayer', 'landtalker', 'tormented-soul'], centerDeck: [], deck: ['mystic', 'militia'], power: 9, ...layout });
   const prompt = (state: GameState) => describePrompt(state, state.pending!);
   const played = (id: string, layout: Parameters<typeof arrange>[0] = {}) =>
     act(start({ ...layout, hand: [id, 'apprentice'] }), 'playCard', id);

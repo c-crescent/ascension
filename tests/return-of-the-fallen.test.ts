@@ -1,18 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { CARDS } from '../src/data/cards.generated.ts';
-import { ALL_SETS } from '../src/data/sets.ts';
 import { legalActions, whyIllegal } from '../src/engine/game.ts';
 import { score } from '../src/engine/score.ts';
 import type { GameState } from '../src/engine/state.ts';
 import { definition } from '../src/engine/state.ts';
-import { act, arrange as arrangeBase, choose, endTurn, names, options, pick } from './helpers.ts';
+import { act, arrange as arrangeBase, choose, endTurn, names, options, pick, WITH_FALLEN } from './helpers.ts';
 
 type Layout = Parameters<typeof arrangeBase>[0];
 /** A full center row, so nothing refills it. */
 const OTHERS = ['wolf-shaman', 'arha-initiate', 'spike-vixen', 'demon-slayer', 'landtalker', 'temple-librarian'];
 const FILLER = Array<string>(4).fill('mystic');
 /** Nothing in the center unless a test asks for it, so no Fate gets in the way. */
-const arrange = (layout: Layout) => arrangeBase({ sets: ALL_SETS, row: [], centerDeck: [], deck: FILLER, ...layout });
+const arrange = (layout: Layout) => arrangeBase({ sets: WITH_FALLEN, row: [], centerDeck: [], deck: FILLER, ...layout });
 const play = (id: string, layout: Layout = {}) => act(arrange({ ...layout, hand: [id, ...(layout.hand ?? [])] }), 'playCard', id);
 const honor = (state: GameState) => state.honorTokens.player;
 const canUse = (state: GameState) => legalActions(state).some(({ type }) => type === 'useConstruct');

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { playRandomGame } from '../scripts/random-player.ts';
-import { ALL_SETS, BASE_SETS } from '../src/data/sets.ts';
+import { BASE_SETS } from '../src/data/sets.ts';
 import type { Action } from '../src/engine/game.ts';
 import { newGame } from '../src/engine/game.ts';
 import type { GameState } from '../src/engine/state.ts';
 import type { CardMove } from '../src/ui/cardMoves.ts';
 import { cardMoves, placesOf, STAGES } from '../src/ui/cardMoves.ts';
-import { act, arrange, choose, endTurn } from './helpers.ts';
+import { act, arrange, choose, endTurn, WITH_FALLEN } from './helpers.ts';
 
 const ROW = ['mephit', 'arha-initiate', 'wolf-shaman', 'spike-vixen', 'earth-tyrant', 'landtalker'];
 const PLAY: Action = { type: 'playCard', card: 0 };
@@ -34,7 +34,7 @@ it.each(['samael', 'nemesis', 'nemesis-hard'] as const)('explains every card in 
   const seen = new Set<string>();
   for (let seed = 0; seed < 150; seed++) {
     const honorPool = seed % 2 ? 50 : 200; // Long games empty the center deck.
-    const sets = seed % 4 < 2 ? ALL_SETS : BASE_SETS;
+    const sets = seed % 4 < 2 ? WITH_FALLEN : BASE_SETS;
     let before = newGame(seed, mode, honorPool, sets);
     playRandomGame(seed, (['anything', 'busy', 'saver'] as const)[seed % 3]!, (after, action) => {
       const moves = cardMoves(before, after, action);

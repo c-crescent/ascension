@@ -24,13 +24,13 @@ const parseHero = (changes: Partial<Row>) => parseCards(toCsv([{ ...HERO, ...cha
 
 describe('parseCards', () => {
   it('reads a valid row and ignores other editions', () => {
-    const cards = parseCards(toCsv([HERO, { ...HERO, Edition: 'Other', Type: 'Event' }]), 'Test');
+    const cards = parseCards(toCsv([HERO, { ...HERO, Edition: 'Other', Type: 'Temple' }]), 'Test');
     expect(cards).toHaveLength(1);
     expect(cards[0]).toMatchObject({ id: 'test-hero', cost: { runes: 2 }, honor: 1, copies: 3 });
   });
 
   it.each<[string, Partial<Row>, RegExp]>([
-    ['unknown type', { Type: 'Event' }, /unknown Type: "Event"/],
+    ['unknown type', { Type: 'Temple' }, /unknown Type: "Temple"/],
     ['unknown faction', { Faction: 'Voyd' }, /unknown Faction: "Voyd"/],
     ['unknown cost type', { 'Cost Type': 'Insight' }, /unknown Cost Type: "Insight"/],
     ['bad cost', { Cost: '3+2' }, /Cost is not a whole number: "3\+2"/],
