@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { PictureCache, Surroundings } from '../src/ui/pictureStore.ts';
+import type { FileCache } from '../src/ui/account.ts';
+import type { Surroundings } from '../src/ui/pictureStore.ts';
 import { cardOfFile, PictureStore } from '../src/ui/pictureStore.ts';
 
 /** A stand-in for Supabase and the browser. Nothing here reaches the internet. */
@@ -37,7 +38,7 @@ function pretend() {
     if (pathname.startsWith('/storage/v1/object/list/')) return answer(world.files);
     return answer(new Blob([pathname]));
   };
-  const cache: PictureCache = {
+  const cache: FileCache = {
     get: async (key) => pictures.get(key),
     put: async (key, picture) => void pictures.set(key, picture),
     keepOnly: async (keys) => pictures.forEach((_picture, key) => keys.has(key) || pictures.delete(key)),

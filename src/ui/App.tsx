@@ -1,5 +1,5 @@
 import { Fragment } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { canHaveEventPile, isPlayable, PACKAGES, packagesOf, setNames, setsOf, SUGGESTED_SETS } from '../data/sets.ts';
 import type { SetId } from '../data/types.ts';
 import type { OpponentMode } from '../engine/state.ts';
@@ -7,8 +7,10 @@ import { HONOR_POOL, HONOR_POOLS } from '../engine/state.ts';
 import type { Session } from '../session.ts';
 import { deserialize, MAX_SEED, parseSeed, serialize, startSession } from '../session.ts';
 import { Game } from './Game.tsx';
-import { PicturesContext, PicturesDialog, usePictureStore } from './Pictures.tsx';
+import { PicturesDialog, PrivateContext, usePrivate } from './Pictures.tsx';
+import { Settings } from './Settings.tsx';
 import { loadImageSetting, saveImageSetting } from './images.ts';
+import { listenForSound } from './sounds.ts';
 
 const SAVE_KEY = 'ascension-simulator';
 /** 2: a choice made before 0.4 is not read, so everyone starts from the new suggestion once. */
@@ -209,9 +211,14 @@ export function App() {
   const [choosingNew, setChoosingNew] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [images, setImages] = useState(loadImageSetting);
-  const pictures = usePictureStore();
+  const own = usePrivate();
   const picturesDialog = useRef<HTMLDialogElement>(null);
   const openPictures = () => picturesDialog.current?.showModal();
+  const changeImages = (on: boolean) => {
+    setImages(on);
+    saveImageSetting(on);
+  };
+  useEffect(listenForSound, []);
 
   const update = (next: Session) => {
     setSession(next);
@@ -225,7 +232,7 @@ export function App() {
 
   if (session === null || choosingNew) {
     return (
-      <PicturesContext.Provider value={pictures}>
+      <PrivateContext.Provider value={own}>
         <div class="start">
           <h1>Ascension</h1>
           {loaded.problem && session === null && <p role="alert">{loaded.problem}</p>}
@@ -236,16 +243,16 @@ export function App() {
             onStart={start}
             onCancel={session ? () => setChoosingNew(false) : undefined}
           />
-          <button type="button" class="quiet" onClick={openPictures}>
-            Card pictures
-          </button>
+          <div class="buttons">
+            <Settings images={images} setImages={changeImages} onPictures={openPictures} />
+          </div>
         </div>
         <PicturesDialog dialog={picturesDialog} />
-      </PicturesContext.Provider>
+      </PrivateContext.Provider>
     );
   }
   return (
-    <PicturesContext.Provider value={pictures}>
+    <PrivateContext.Provider value={own}>
       {saveFailed && <p role="alert">This browser is not saving your game.</p>}
       <Game
         session={session}
@@ -253,12 +260,9 @@ export function App() {
         onNewGame={() => setChoosingNew(true)}
         onPictures={openPictures}
         images={images}
-        setImages={(on) => {
-          setImages(on);
-          saveImageSetting(on);
-        }}
+        setImages={changeImages}
       />
       <PicturesDialog dialog={picturesDialog} />
-    </PicturesContext.Provider>
+    </PrivateContext.Provider>
   );
 }

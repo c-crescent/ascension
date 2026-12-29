@@ -2,7 +2,7 @@
 
 Two things for the *Ascension* deckbuilding game:
 
-- **A solo browser game** with the Fourth Edition, Return of the Fallen, Storm of Souls, Immortal Heroes and Eternal cards (version 0.5)
+- **A solo browser game** with the Fourth Edition, Return of the Fallen, Storm of Souls, Immortal Heroes and Eternal cards (version 0.6)
 - **Card data:** 1,189 card entries across 26 sets, theme packs and promos
 
 ## Files
@@ -19,6 +19,7 @@ Two things for the *Ascension* deckbuilding game:
 | `docs/eternal_rules.md` | How the Eternal add-on fits in with the other sets |
 | `docs/PLAYING.md` | How to play the browser game |
 | `docs/DEVELOPMENT.md` | How the browser game is built, tested and released |
+| `docs/SOUNDS.md` | The names of the private sound files, and when each is heard |
 | `docs/SIMULATOR_HANDOFF.md` | The original plan for the browser game, with every card ruling |
 | `docs/ROADMAP.md` | What version 0.2 set out to do, and ideas for later |
 | `CHANGELOG.md` | What changed in each version |
