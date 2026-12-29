@@ -8,6 +8,7 @@
 - Free Construct effects happen by themselves. A Construct with a paid effect gets a gold border;
   click it to use it
 - Games saved in 0.1 cannot be continued, because of the Construct change
+- Restyled turn buttons beside the hand. End turn asks "End anyway?" on the button itself
 - Made for wide screens. Upright phones are no longer supported; turn the phone sideways
 
 ## 0.1.0 (2026-12-29)

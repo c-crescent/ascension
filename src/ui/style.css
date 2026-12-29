@@ -123,6 +123,17 @@ dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--
 .badge.price { top: 26%; bottom: auto; background: #1c5a32; font-weight: 700; }
 
 .row { --card: var(--row-card); justify-content: center; gap: clamp(12px, 1.5vw, 28px); margin-block: var(--gap); flex-wrap: nowrap; }
+/* The band, message and hand on the left; the turn buttons beside them, in the middle. */
+.lower { flex: 1; display: grid; grid-template: auto auto 1fr / minmax(0, 1fr) 136px; gap: var(--gap) clamp(14px, 1.6vw, 30px); }
+.lower > * { grid-column: 1; }
+.actions { grid-area: 1 / 2 / -1 / 3; align-self: center; display: flex; flex-direction: column; gap: 10px; text-align: center; }
+.actions button { padding: 9px 10px; border: 1px solid #465268; border-radius: 10px; background: linear-gradient(#33405a, #1f2737); box-shadow: inset 0 1px #ffffff26, 0 3px 8px #0008; font-weight: 600; letter-spacing: 0.02em; }
+.actions button:hover:enabled { filter: brightness(1.18); }
+.actions button:active:enabled { transform: translateY(1px); box-shadow: inset 0 1px 4px #0008; }
+.actions .icon { color: var(--gold); margin-right: 4px; }
+.actions .end-turn { height: 72px; padding: 6px 8px; border: 2px solid #ffe2a0; border-radius: 16px; background: linear-gradient(#ffd97a, #c98d22); color: #2a1b00; font-size: 19px; font-weight: 800; line-height: 1.15; }
+.actions .end-turn.confirming { font-size: 17px; border-color: #ffc4b3; background: linear-gradient(#ff9478, #b93a22); color: #240500; }
+
 .band { display: flex; justify-content: space-between; gap: 18px; min-height: calc(var(--crop) * 0.68 + 6px); }
 .constructs, .played, .hand { display: flex; min-width: 0; padding: 3px; }
 
@@ -135,20 +146,16 @@ dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--
 .message { position: relative; min-height: 32px; display: flex; align-items: center; justify-content: center; border-block: 1px solid var(--line); background: #1a2029; }
 .message > * { padding: 3px 12px; }
 .summary { font-size: 13px; }
-.banner, .reminder { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: center; }
+.banner { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: center; }
 .banner > b { font-size: 16px; }
 .message button:not(.card) { padding: 2px 14px; border: 1px solid var(--gold); border-radius: 6px; background: var(--surface); }
-.message .primary, .actions .primary { background: var(--gold) !important; color: #201800; font-weight: 600; }
 .from-discard { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); z-index: 1; width: min(900px, 96%); max-height: 46vh; overflow: auto; padding: 10px 14px 14px; border: 1px solid #c08bff; border-radius: 10px; background: var(--surface); box-shadow: 0 6px 26px #000c; }
 .from-discard p { margin-bottom: 8px; }
 
-.mine { flex: 1; display: grid; grid-template-columns: 128px minmax(0, 1fr) 104px; gap: 14px; }
-.mine .side, .actions { display: flex; flex-direction: column; gap: 8px; }
+.mine { flex: 1; display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 14px; }
+.mine .side { display: flex; flex-direction: column; gap: 8px; }
 .mine .totals small { display: block; }
 .hand { justify-content: center; }
-.actions { justify-content: flex-end; max-height: calc(var(--card) * 1.41); }
-.actions button { padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
-.actions .end-turn { padding: 13px 10px; }
 .end { display: grid; gap: 8px; justify-items: center; align-content: center; }
 .end h2 { font-size: 22px; color: var(--gold); }
 .end .totals { margin: 0 12px; }

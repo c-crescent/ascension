@@ -116,22 +116,13 @@ function Totals({ state, side }: { state: GameState; side: Side }) {
   );
 }
 
-/** Moves worth a reminder before ending the turn. Tablet is left out: saving it is normal. */
-function forgotten(state: GameState): string[] {
-  const legal = legalActions(state);
-  const reminders: string[] = [];
-  if (legal.some((action) => action.type === 'playCard')) reminders.push('play cards');
-  if (
-    legal.some(
-      (action) =>
-        action.type === 'useConstruct' && definition(state, action.card).id !== 'tablet-of-times-dawn',
-    )
-  ) {
-    reminders.push('use a Construct');
-  }
-  if (legal.some((action) => action.type === 'acquire')) reminders.push('acquire a card');
-  if (legal.some((action) => action.type === 'defeat')) reminders.push('defeat a Monster');
-  return reminders;
+/** Whether ending the turn now would waste something. Tablet is left out: saving it is normal. */
+function hasMovesLeft(state: GameState): boolean {
+  return legalActions(state).some(
+    (action) =>
+      action.type !== 'endTurn' &&
+      !(action.type === 'useConstruct' && definition(state, action.card).id === 'tablet-of-times-dawn'),
+  );
 }
 
 interface GameProps {
@@ -167,7 +158,6 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
   const act = (action: Action) => update(perform(session, action));
   const prompt = pending && describePrompt(state, pending);
   const summary = opponentSummary(state);
-  const reminders = confirming ? forgotten(state) : [];
   // During the opponent's own turn, the marks would point at the wrong cards.
   const showNext = !result && pending?.step.do !== 'breakTie';
   const discardOptions = pending ? pending.options.filter((card) => state.discard.includes(card)) : [];
@@ -215,15 +205,6 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
             </div>
           </div>
         )}
-      </div>
-    );
-  } else if (reminders.length > 0) {
-    message = (
-      <div class="reminder">
-        <b>You can still {reminders.join(', ')}.</b>
-        <button type="button" onClick={() => setConfirming(false)}>
-          Keep playing
-        </button>
       </div>
     );
   } else if (summary) {
@@ -324,80 +305,79 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
               )}
             </section>
 
-            <div class="band">
-              <section class="constructs" aria-label="Your Constructs">
-                {state.constructs.length === 0 && <p class="hint">No Constructs in play</p>}
-                {state.constructs.map((card) => (
-                  <Card key={card} cropped card={definition(state, card)} {...inPlay(card)} />
-                ))}
-              </section>
-              <section class="played" aria-label="Played this turn">
-                {state.played.length === 0 && <p class="hint">Heroes you play appear here</p>}
-                {state.played.map((card) => (
-                  <Card key={card} cropped card={definition(state, card)} {...behaviour(card, null, '')} />
-                ))}
-              </section>
-            </div>
-
-            <div class="message" aria-live="polite">
-              {message}
-            </div>
-
-            <div class="mine">
-              <section class="side" aria-label="Your piles">
-                <Totals state={state} side="player" />
-                <Pile name="deck" title="Your deck" state={state} cards={state.deck} />
-                <Pile name="discard" title="Discard pile" state={state} cards={state.discard} />
-              </section>
-              {result ? (
-                <section class="panel end">
-                  <h2>{result.winner === 'player' ? 'You win!' : `${capital(opponent)} wins`}</h2>
-                  <p>
-                    <Totals state={state} side="player" /> <Totals state={state} side="opponent" />
-                  </p>
-                  {result.player === result.opponent && (
-                    <p>You need more Honor than {opponent}, so a tie is a loss.</p>
-                  )}
-                  <p class="hint">
-                    Seed {session.seed}, {MODE_LABELS[session.mode]}
-                  </p>
-                  <button type="button" class="primary" onClick={onNewGame}>
-                    Play again
-                  </button>
-                </section>
-              ) : (
-                <section class="hand" aria-label="Your hand">
-                  {state.hand.length === 0 && <p class="hint">Your hand is empty</p>}
-                  {state.hand.map((card) => (
-                    <Card key={card} card={definition(state, card)} {...behaviour(card, { type: 'playCard', card }, 'Play')} />
+            <div class="lower">
+              <div class="band">
+                <section class="constructs" aria-label="Your Constructs">
+                  {state.constructs.length === 0 && <p class="hint">No Constructs in play</p>}
+                  {state.constructs.map((card) => (
+                    <Card key={card} cropped card={definition(state, card)} {...inPlay(card)} />
                   ))}
                 </section>
-              )}
+                <section class="played" aria-label="Played this turn">
+                  {state.played.length === 0 && <p class="hint">Heroes you play appear here</p>}
+                  {state.played.map((card) => (
+                    <Card key={card} cropped card={definition(state, card)} {...behaviour(card, null, '')} />
+                  ))}
+                </section>
+              </div>
+
+              <div class="message" aria-live="polite">
+                {message}
+              </div>
+
+              <div class="mine">
+                <section class="side" aria-label="Your piles">
+                  <Totals state={state} side="player" />
+                  <Pile name="deck" title="Your deck" state={state} cards={state.deck} />
+                  <Pile name="discard" title="Discard pile" state={state} cards={state.discard} />
+                </section>
+                {result ? (
+                  <section class="panel end">
+                    <h2>{result.winner === 'player' ? 'You win!' : `${capital(opponent)} wins`}</h2>
+                    <p>
+                      <Totals state={state} side="player" /> <Totals state={state} side="opponent" />
+                    </p>
+                    {result.player === result.opponent && (
+                      <p>You need more Honor than {opponent}, so a tie is a loss.</p>
+                    )}
+                    <p class="hint">
+                      Seed {session.seed}, {MODE_LABELS[session.mode]}
+                    </p>
+                    <button type="button" class="primary" onClick={onNewGame}>
+                      Play again
+                    </button>
+                  </section>
+                ) : (
+                  <section class="hand" aria-label="Your hand">
+                    {state.hand.length === 0 && <p class="hint">Your hand is empty</p>}
+                    {state.hand.map((card) => (
+                      <Card key={card} card={definition(state, card)} {...behaviour(card, { type: 'playCard', card }, 'Play')} />
+                    ))}
+                  </section>
+                )}
+              </div>
               <section class="actions" aria-label="Turn">
                 {state.extraTurns > 0 && <p>Extra turn next</p>}
-                <button
-                  type="button"
-                  data-undo
-                  disabled={session.actions.length === 0}
-                  onClick={() => update(undo(session))}
-                >
-                  Undo
-                </button>
                 <button
                   type="button"
                   data-play-all
                   disabled={pending !== null || result !== null || state.hand.length === 0}
                   onClick={() => update(playAll(session))}
                 >
-                  Play all
+                  <Icon name="play" /> Play all
+                </button>
+                <button type="button" data-undo disabled={session.actions.length === 0} onClick={() => update(undo(session))}>
+                  <Icon name="undo" /> Undo
                 </button>
                 <button
                   type="button"
-                  class="primary end-turn"
+                  class={confirming ? 'end-turn confirming' : 'end-turn'}
+                  aria-live="polite"
                   disabled={pending !== null || result !== null}
-                  onClick={() => (!confirming && forgotten(state).length > 0 ? setConfirming(true) : act({ type: 'endTurn' }))}
+                  onClick={() => (!confirming && hasMovesLeft(state) ? setConfirming(true) : act({ type: 'endTurn' }))}
+                  onBlur={() => setConfirming(false)}
                 >
-                  {confirming ? 'End anyway' : 'End turn'}
+                  {confirming ? 'End anyway?' : 'End turn'}
                 </button>
               </section>
             </div>

@@ -185,11 +185,13 @@ async function playByKeyboard(browser: Browser, url: string, seed: number) {
 async function smallThings(browser: Browser, url: string) {
   const { page, problems } = await open(browser, url, 7, 1366, 768);
   await page.locator('.end-turn').click();
-  await page.getByText('You can still play cards').waitFor();
+  await page.getByRole('button', { name: 'End anyway?', exact: true }).waitFor();
   assert.equal((await saved(page)).actions.length, 0);
-  await page.getByRole('button', { name: 'Keep playing' }).click();
-  await page.locator('.end-turn').click();
-  await page.getByRole('button', { name: 'End anyway' }).click();
+  await shoot(page, 'end-anyway');
+  // Doing something else calls it off.
+  await page.locator('.hand .card').first().click();
+  await page.getByRole('button', { name: 'End turn' }).click();
+  await page.getByRole('button', { name: 'End anyway?' }).click();
   assert.equal(current(await saved(page)).turn, 2);
   await page.locator('.summary').waitFor();
 

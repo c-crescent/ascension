@@ -76,7 +76,6 @@ without scrolling, and the browser games pass with images working, blocked and o
 
 ### 2. Clearer details
 
-- A symbol for each faction, so colour is never the only clue.
 - The log groups repeats ("You played Apprentice x4") and separates turns more clearly.
 - Icons replace the words Runes, Power and Honor on text cards too, with text for screen readers.
 

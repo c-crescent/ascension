@@ -60,8 +60,8 @@ You can do these in any order, as often as you like. Cards you can use have a go
 **Play all** plays your whole hand and stops if a card needs a choice.
 
 **End turn** discards your hand and played Heroes, draws 5 new cards, and lets your opponent act.
-Unspent Runes and Power are lost. The game reminds you if you can still do something useful; press
-the button again to end the turn anyway.
+Unspent Runes and Power are lost. If you can still do something useful, the button asks
+**End anyway?** Click it again to confirm.
 
 When a card needs a choice, a message says what to pick and the possible cards light up. Choices
 you may skip have a button for it.
