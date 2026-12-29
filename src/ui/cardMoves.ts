@@ -16,8 +16,8 @@ export const STAGES = [
   'discard', // to the discard pile
   'reshuffle', // discard pile to deck
   'draw', // deck to hand
-  'consume', // the opponent takes or throws away a center row card
   'lose', // the Nemesis makes the player discard
+  'consume', // the opponent takes or throws away a center row card
   'slide', // along the center row
   'recycle', // Void or opponent's discards back to the center deck
   'refill', // center deck to the row

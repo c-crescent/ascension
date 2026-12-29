@@ -1,5 +1,5 @@
 import type { CardDef } from '../data/types.ts';
-import type { GameState } from '../engine/state.ts';
+import type { CardId, GameState } from '../engine/state.ts';
 import type { LogEntry } from '../engine/log.ts';
 import { describeLog } from '../engine/log.ts';
 import { definition } from '../engine/state.ts';
@@ -55,6 +55,64 @@ export function describePrompt(state: GameState, { step, optional }: PendingChoi
     default:
       throw new Error(`Step ${step.do} has no prompt`);
   }
+}
+
+export interface Reveal {
+  card: CardDef;
+  /** What the trigger card makes the Nemesis do, and what comes of it. */
+  lines: string[];
+  /** Cards that are about to be taken, lost or chosen between. */
+  targets: readonly CardId[];
+}
+
+/** Explains the Nemesis's action, from the position at its trigger and the one after it. */
+export function describeReveal(at: GameState, after: GameState): Reveal {
+  const events = after.log.slice(at.log.length);
+  const cards = (types: readonly string[]) =>
+    events.flatMap((entry) =>
+      'card' in entry && types.includes(entry.type) && !('side' in entry && entry.side === 'player') ? [entry.card] : [],
+    );
+  const trigger = at.log.at(-1);
+  if (trigger?.type !== 'trigger') throw new Error('Not a position at a trigger');
+  const card = definition(at, trigger.card);
+  const taken = cards(['acquire', 'defeat']);
+  const lost = cards(['lose']);
+  const names = (ids: readonly CardId[]) => list(ids.map((id) => definition(at, id).name));
+  const honor = events.reduce((sum, entry) => sum + (entry.type === 'honor' && entry.side === 'opponent' ? entry.amount : 0), 0);
+  const stolen = events.reduce((sum, entry) => sum + (entry.type === 'steal' ? entry.amount : 0), 0);
+  const tied = after.pending?.step.do === 'breakTie' ? after.pending.options : [];
+
+  const lines: string[] = [];
+  if (card.type === 'construct') {
+    lines.push(at.constructs.length > 0 ? 'A Construct: you lose all your Constructs.' : 'A Construct: you would lose your Constructs, but you have none.');
+  }
+  const best = (what: string) =>
+    taken.length > 0
+      ? `${what}: ${names(taken)}${honor > 0 ? `, for ${honor} Honor` : ''}.`
+      : tied.length > 0
+        ? `${what}. There is a tie, so you choose.`
+        : `${what}. There is none, so it gains ${honor} Honor instead.`;
+  switch (card.faction) {
+    case null:
+      lines.push(best('A Monster: it defeats the Monster with the highest cost'));
+      break;
+    case 'void': {
+      const handLost = lost.filter((id) => at.hand.includes(id));
+      lines.push(stolen > 0 ? `Void: it steals ${stolen} Honor from you.` : `Void: it gains ${honor} Honor.`);
+      lines.push(`You lose ${plural(handLost.length, 'random card')} from your hand${handLost.length > 0 ? `: ${names(handLost)}` : ''}.`);
+      break;
+    }
+    case 'enlightened':
+      lines.push(`Enlightened: it takes the two cards on the right: ${names(taken)}${honor > 0 ? `, for ${honor} Honor` : ''}.`);
+      break;
+    case 'lifebound':
+      lines.push(best('Lifebound: it takes the Hero with the highest cost'));
+      break;
+    case 'mechana':
+      lines.push(best('Mechana: it takes the Construct with the highest cost'));
+      break;
+  }
+  return { card, lines, targets: [...taken, ...lost, ...tied] };
 }
 
 const list = (names: readonly string[]) =>

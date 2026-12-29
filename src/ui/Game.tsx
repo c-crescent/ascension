@@ -14,8 +14,10 @@ import { current, perform, playAll, undo } from '../session.ts';
 import { Card } from './Card.tsx';
 import type { Place } from './cardMoves.ts';
 import { Carousel } from './Carousel.tsx';
+import { opponentFrames, replayFrames } from './opponentTurn.ts';
+import type { Frame } from './opponentTurn.ts';
 import type { Speed } from './motion.tsx';
-import { Count, currentSpeed, finishMotion, listenToFinish, prepareMotion, Pulse, setSpeed, SPEEDS } from './motion.tsx';
+import { Count, currentSpeed, finishMotion, listenToFinish, motionOn, prepareMotion, Pulse, scaled, setSpeed, SPEEDS } from './motion.tsx';
 import type { IconName } from './Icon.tsx';
 import { Icon } from './Icon.tsx';
 import { Preview, PreviewContext, usePreviewState } from './preview.tsx';
@@ -171,7 +173,12 @@ interface GameProps {
 }
 
 export function Game({ session, update, onNewGame, images, setImages }: GameProps) {
-  const state = current(session);
+  const real = current(session);
+  /** The opponent's turn being shown. frames[0] is on screen, for `wait` milliseconds. */
+  const [show, setShow] = useState<{ frames: readonly Frame[]; wait: number } | null>(null);
+  // Everything below draws this. The real position is already saved, even while a turn is shown.
+  const state = show ? show.frames[0]!.state : real;
+  const reveal = show?.frames[0]!.reveal;
   const { pending, result } = state;
   const opponent = opponentName(state.mode);
   const [confirming, setConfirming] = useState(false);
@@ -194,7 +201,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
     // A button that was just disabled keeps the focus for a moment, then loses it.
     if (usedKeyboard.current && document.activeElement?.matches('body, :disabled')) {
       root.current
-        ?.querySelector<HTMLElement>('.end button, .message button, .hand .live, .live, .end-turn')
+        ?.querySelector<HTMLElement>('.end button, .banner button, .hand .live, .live, .end-turn')
         ?.focus();
     }
     startMotion.current?.();
@@ -205,20 +212,46 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
 
   /** Shows a new position, with the cards moving to it. Undo skips this, so it is instant. */
   const advance = (next: Session, action: Action) => {
+    if (show) return skipShow();
     if (next === session) return;
-    startMotion.current = prepareMotion(root.current!, motionLayer.current!, state, current(next), action);
+    const frames = motionOn() && action.type === 'endTurn' ? opponentFrames(state, current(next)) : [{ state: current(next), action, wait: 0 }];
+    showFrames(frames, current(next));
     update(next);
   };
+  /** Moves the table to the first frame. The rest follow by themselves. */
+  const showFrames = (frames: readonly Frame[], end: GameState) => {
+    const frame = frames[0];
+    let time = 0;
+    if (frame?.action) {
+      const motion = prepareMotion(root.current!, motionLayer.current!, state, frame.state, frame.action);
+      startMotion.current = motion.start;
+      time = motion.time;
+    }
+    // The last movement is like any other: the player can already carry on.
+    const isOver = !frame || (frames.length === 1 && frame.state === end);
+    setShow(isOver ? null : { frames, wait: time + scaled(frame.wait) });
+  };
+  const skipShow = () => {
+    startMotion.current = null;
+    finishMotion();
+    setShow(null);
+  };
+  useEffect(() => {
+    if (!show) return;
+    const timer = setTimeout(() => showFrames(show.frames.slice(1), real), show.wait);
+    return () => clearTimeout(timer);
+  }, [show]);
   const act = (action: Action) => advance(perform(session, action), action);
   const playHand = () => advance(playAll(session), { type: 'playCard', card: state.hand[0]! });
   const prompt = pending && describePrompt(state, pending);
   const summary = opponentSummary(state);
   // During the opponent's own turn, the marks would point at the wrong cards.
-  const showNext = !result && pending?.step.do !== 'breakTie';
+  const showNext = !show && !result && pending?.step.do !== 'breakTie';
   const discardOptions = pending ? pending.options.filter((card) => state.discard.includes(card)) : [];
 
   /** Props that make a card do the right thing, whether or not a choice is open. */
   const behaviour = (card: CardId, action: Action | null, verb: string) => {
+    if (show) return { onClick: null, verb, targeted: reveal?.targets.includes(card) };
     if (pending) {
       const isOption = pending.options.includes(card);
       return { onClick: isOption ? () => act({ type: 'choose', card }) : null, verb: 'Choose this card' };
@@ -237,7 +270,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
   const canEnd = pending === null && result === null;
   const canPlayAll = canEnd && state.hand.length > 0;
   const undoMove = () => {
-    finishMotion();
+    skipShow();
     if (session.actions.length > 0) update(undo(session));
   };
   const endTurn = () => {
@@ -248,6 +281,15 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
   const onShortcut = (event: KeyboardEvent) => {
     if (event.repeat || event.altKey || document.querySelector('dialog[open]')) return;
     const key = event.key.toLowerCase();
+    if (show) {
+      // Any key skips to the end, and does nothing else, except Undo.
+      const isUndo = key === 'z' ? event.ctrlKey || event.metaKey : key === 'r' && !event.ctrlKey && !event.metaKey;
+      if (['shift', 'control', 'alt', 'meta'].includes(key) || ((event.ctrlKey || event.metaKey) && !isUndo)) return;
+      event.preventDefault();
+      if (isUndo) undoMove();
+      else skipShow();
+      return;
+    }
     if (event.ctrlKey || event.metaKey) {
       if (key !== 'z' || event.shiftKey) return;
       event.preventDefault();
@@ -282,7 +324,9 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
   };
 
   let message: ComponentChildren = null;
-  if (prompt) {
+  if (show && !pending) {
+    message = <p class="summary">{capital(opponent)}'s turn</p>;
+  } else if (prompt) {
     message = (
       <div class="banner">
         <b>{prompt.text}</b>
@@ -304,7 +348,16 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
       </div>
     );
   } else if (summary) {
-    message = <p class="summary">{summary}</p>;
+    message = (
+      <p class="summary">
+        {summary}{' '}
+        {speed !== 'Off' && !show && (
+          <button type="button" data-replay onClick={() => showFrames(replayFrames(session), real)}>
+            Replay
+          </button>
+        )}
+      </p>
+    );
   }
 
   return (
@@ -536,6 +589,22 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
             </form>
           </dialog>
           <div class="motion" ref={motionLayer} aria-hidden="true" inert />
+          {show && (
+            <div class="show" onClick={skipShow}>
+              {reveal && (
+                <section class="reveal" role="status">
+                  <Card card={reveal.card} onClick={null} tabIndex={-1} />
+                  <div>
+                    <p>{capital(opponent)} reveals its trigger card</p>
+                    <h2>{reveal.card.name}</h2>
+                    {reveal.lines.map((line) => (
+                      <p key={line}>{line}</p>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
+          )}
           <Preview shown={shown} />
         </div>
       </PreviewContext.Provider>

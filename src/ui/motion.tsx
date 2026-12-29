@@ -29,7 +29,7 @@ function loadSpeed(): Speed {
 let speed = loadSpeed();
 export const currentSpeed = () => speed;
 export const motionOn = () => speed !== 'Off';
-const scaled = (time: number) => (speed === 'Fast' ? time / 2 : time);
+export const scaled = (time: number) => (speed === 'Fast' ? time / 2 : time);
 
 export function setSpeed(next: Speed): void {
   speed = next;
@@ -43,7 +43,8 @@ export function setSpeed(next: Speed): void {
 
 /**
  * time: for one card. gap: before the next card of the same stage.
- * lead: how long after its last card starts the next stage begins.
+ * lead: how long after its last card starts the next stage begins. New cards wait for longer:
+ * until everything before them has finished.
  */
 const TIMING: Record<Stage, { time: number; gap: number; lead: number }> = {
   play: { time: 220, gap: 40, lead: 120 },
@@ -70,10 +71,14 @@ const PURPLE = 'sepia(0.8) hue-rotate(215deg) saturate(3)';
 const RED = 'sepia(0.7) hue-rotate(-45deg) saturate(2.4)';
 const GLOW = '0 0 34px #ff5a3c';
 
+/** How long the opponent's numbers wait for the cards they come from. */
+let countDelay = 0;
+
 /** Ends each thing that is still moving. */
 const running = new Set<() => void>();
 export const isMoving = () => running.size > 0;
 export function finishMotion(): void {
+  countDelay = 0;
   for (const end of [...running]) end();
 }
 
@@ -130,17 +135,22 @@ function pileBox({ left, top, width, height }: Box): Box {
 }
 
 /** When each move starts, in milliseconds. */
-function schedule(moves: readonly CardMove[]): { starts: number[]; opponentAt: number } {
+function schedule(moves: readonly CardMove[]): { starts: number[]; opponentAt: number; total: number } {
   const starts: number[] = [];
   let opponentAt = 0;
   let clock = 0;
+  /** When everything so far has finished. */
+  let quiet = 0;
   for (const stage of STAGES) {
     const { gap, lead } = TIMING[stage];
     const isShuffle = stage === 'reshuffle' || stage === 'recycle';
+    // New cards stay out of sight until the table has settled.
+    if (stage === 'draw' || stage === 'refill') clock = Math.max(clock, quiet);
     let count = 0;
     moves.forEach((move, index) => {
       if (move.stage !== stage) return;
       starts[index] = clock + gap * (isShuffle ? count % SHUFFLED_BACKS : count);
+      quiet = Math.max(quiet, starts[index]! + TIMING[stage].time);
       count++;
     });
     if (count === 0) continue;
@@ -148,15 +158,13 @@ function schedule(moves: readonly CardMove[]): { starts: number[]; opponentAt: n
     const last = isShuffle ? Math.min(count, SHUFFLED_BACKS) : count;
     clock += stage === 'draw' ? AFTER_DRAW : gap * (last - 1) + lead;
   }
-  return { starts, opponentAt };
+  const total = Math.max(opponentAt + COUNT_TIME, quiet);
+  return { starts, opponentAt, total };
 }
-
-/** How long the opponent's numbers wait for the cards they come from. */
-let countDelay = 0;
 
 /**
  * Call this before the table is redrawn: it remembers where everything was.
- * Call the result once the table shows the new position.
+ * Call start once the table shows the new position. It is over after `time` milliseconds.
  */
 export function prepareMotion(
   root: HTMLElement,
@@ -164,12 +172,11 @@ export function prepareMotion(
   before: GameState,
   after: GameState,
   action: Action,
-): () => void {
+): { start: () => void; time: number } {
   finishMotion();
-  countDelay = 0;
-  if (!motionOn()) return () => {};
+  if (!motionOn()) return { start: () => {}, time: 0 };
   const moves = cardMoves(before, after, action);
-  const { starts, opponentAt } = schedule(moves);
+  const { starts, opponentAt, total } = schedule(moves);
   countDelay = scaled(opponentAt);
 
   const find = (card: CardId) => root.querySelector<HTMLElement>(`[data-instance="${card}"]`);
@@ -184,7 +191,7 @@ export function prepareMotion(
     .slice(before.log.length)
     .flatMap((entry) => (entry.type === 'defeat' && !moves.some(({ card }) => card === entry.card) ? [entry.card] : []));
 
-  return () => {
+  const start = () => {
     const shuffled: Partial<Record<Stage, number>> = {};
     const fly = (ghost: HTMLElement, frames: Keyframe[], stage: Stage, start: number) => {
       layer.append(ghost);
@@ -276,6 +283,7 @@ export function prepareMotion(
       if (element) moveReal(element, [{ filter: 'none' }, { filter: RED, transform: 'scale(0.94)' }, { filter: 'none' }], 'defeat', 0);
     }
   };
+  return { start, time: scaled(total) };
 }
 
 /** The moving card that can be seen at this point, if any. */
@@ -302,6 +310,7 @@ export function listenToFinish(): () => void {
     const { clientX: x, clientY: y } = event;
     const card = movingCardAt(event);
     finishMotion();
+    if ((event.target as Element).closest('.show')) return; // The opponent's turn has its own way to skip.
     const button = card ?? document.elementFromPoint(x, y)?.closest<HTMLElement>('button');
     if (button) meant = { button, x, y };
   };

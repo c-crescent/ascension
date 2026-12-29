@@ -16,6 +16,8 @@ interface CardProps {
   badge?: string | null;
   /** The opponent takes or discards this card next. */
   marked?: boolean;
+  /** The opponent is about to take this card. */
+  targeted?: boolean;
   /** Shows only the top of the card: its name and art. */
   cropped?: boolean;
   tabIndex?: number;
@@ -29,13 +31,14 @@ interface CardProps {
  * Everything written on the text card sits under the scan. It shows only if there is no scan,
  * and screen readers can always read it.
  */
-export function Card({ card, onClick, verb, price, badge, marked, cropped, tabIndex, instance, choice }: CardProps) {
+export function Card({ card, onClick, verb, price, badge, marked, targeted, cropped, tabIndex, instance, choice }: CardProps) {
   const preview = usePreview(card);
   const printed = printedCost(card);
   const amount = price ?? printed;
   const classes = ['card', card.faction ?? card.type];
   if (onClick) classes.push('live');
   if (marked) classes.push('marked');
+  if (targeted) classes.push('targeted');
   if (cropped) classes.push('cropped');
   return (
     <button

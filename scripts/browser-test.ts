@@ -172,7 +172,7 @@ async function playByMouse(browser: Browser, url: string, name: string, seed: nu
 
 /** Waits until nothing moves. Nothing may be left behind. */
 async function still(page: Page): Promise<void> {
-  await page.waitForFunction(() => document.getAnimations().length === 0 && !document.querySelector('.motion > *, [data-moving], .counting'));
+  await page.waitForFunction(() => document.getAnimations().length === 0 && !document.querySelector('.motion > *, [data-moving], .counting, .show'), undefined, { timeout: 12_000 });
 }
 
 /** Plays with Tab and Enter only. After every move, focus must land somewhere useful. */
@@ -314,6 +314,69 @@ async function carouselScrolling(browser: Browser, url: string) {
   return 'carousel scrolling: wheel, drag, quick keys and swipe';
 }
 
+/** New cards must stay hidden until everything that started before them has finished. */
+async function newCardsWait(browser: Browser, url: string) {
+  let checked = 0;
+  for (const mode of ['samael', 'nemesis'] as const) {
+    const { page, problems } = await open(browser, url, 1, 1366, 768, 'blocked', mode, true);
+    // Discards, a reshuffle, draws, cards taken, a slide and new cards, all in one go.
+    const session = findPosition(mode, (session) => {
+      const state = current(session);
+      return !state.pending && !state.result && state.deck.length === 2 && state.hand.length + state.played.length > 3 && state.extraTurns === 0;
+    });
+    const buying = findPosition(mode, (session) => legalActions(current(session)).some((action) => action.type === 'acquire' && current(session).row.includes(action.card)));
+    for (const start of [session, buying]) {
+      const { row, hand } = current(start);
+      await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(start));
+      await page.reload();
+      // Animations are held from the moment they are made, so none can finish unseen.
+      await page.evaluate(() => {
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (...options) {
+          const animation = animate.apply(this, options);
+          animation.pause();
+          return animation;
+        };
+      });
+      if (start === session) {
+        await page.locator('.end-turn').click();
+        if (await page.locator('.end-turn.confirming').isVisible()) await page.locator('.end-turn').click();
+      } else {
+        await page.locator('.row .card.live').first().click();
+      }
+      const results = await page.evaluate(({ row, hand }) => {
+        const all = document.getAnimations().flatMap((animation) => {
+          const element = (animation.effect as KeyframeEffect).target as HTMLElement;
+          if (!element.closest('.card')) return []; // Numbers lighting up.
+          const { delay, endTime } = animation.effect!.getComputedTiming();
+          return [{ animation, element, start: delay!, end: Number(endTime) }];
+        });
+        return [
+          all.filter(({ element }) => element.closest('.row') && !row.includes(Number(element.dataset.instance))),
+          all.filter(({ element }) => element.closest('.hand') && !hand.includes(Number(element.dataset.instance))),
+        ].filter((group) => group.length > 0).map((group) => {
+          const first = Math.min(...group.map(({ start }) => start));
+          const before = all.filter(({ start }) => start < first);
+          all.forEach(({ animation }) => (animation.currentTime = first - 1));
+          return {
+            first,
+            lastBefore: Math.max(0, ...before.map(({ end }) => end)),
+            hidden: group.every(({ element }) => getComputedStyle(element).opacity === '0'),
+          };
+        });
+      }, { row, hand });
+      assert.equal(results.length, start === session ? 2 : 1);
+      for (const { first, lastBefore, hidden } of results) {
+        assert(hidden && first > 0 && lastBefore > 0 && lastBefore <= first + 0.01, `${mode}: ${lastBefore} ends before ${first}, hidden: ${hidden}`);
+        checked++;
+      }
+    }
+    assert.deepEqual(problems, []);
+    await page.close();
+  }
+  return `new cards: hidden until the table settles, ${checked} times`;
+}
+
 /** Clicking during an animation, the speed setting, and Undo. */
 async function movement(browser: Browser, url: string) {
   const { page, problems } = await open(browser, url, 1, 1366, 768, 'blocked', 'samael', true);
@@ -384,6 +447,107 @@ async function movement(browser: Browser, url: string) {
   assert.deepEqual(problems, []);
   await page.close();
   return 'movement: clicks on moving cards, instant undo, and speeds';
+}
+
+/** The Nemesis's turn stops at its trigger card. Skip, Undo and Replay work at any point. */
+async function nemesisTurn(browser: Browser, url: string) {
+  // It takes something from the table and costs the player Constructs.
+  const session = findPosition('nemesis', (session) => {
+    const before = current(session);
+    if (before.pending || before.result || before.constructs.length < 2) return false;
+    const after = current(perform(session, { type: 'endTurn' }));
+    return !after.pending && !after.result && after.constructs.length === 0 && before.hand.length > 0;
+  });
+  const { page, problems } = await open(browser, url, 1, 1366, 768, 'working', 'nemesis', true);
+  const load = async () => {
+    await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(session));
+    await page.reload();
+  };
+  const count = async () => (await saved(page)).actions.length - session.actions.length;
+  const endTurn = async () => {
+    await page.keyboard.press('e');
+    if (await page.locator('.end-turn.confirming').isVisible()) await page.keyboard.press('e');
+    await page.locator('.show').waitFor();
+    assert.equal(await count(), 1, 'the game is saved before the turn is shown');
+  };
+  const reveal = page.locator('.reveal');
+
+  // Left alone, it plays to the end.
+  await load();
+  await endTurn();
+  await reveal.waitFor();
+  assert((await page.locator('.constructs .targeted').count()) >= 2, 'the Constructs about to go are marked');
+  assert.equal(await page.locator('.supply .live, .row .live, .hand .live').count(), 0, 'nothing looks usable yet');
+  await page.waitForTimeout(250);
+  await shoot(page, 'nemesis-trigger');
+  const box = await reveal.boundingBox();
+  assert(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 1366 && box.y + box.height <= 768, 'it fits');
+  await still(page);
+  await check(page);
+
+  // Replay shows it again and changes nothing.
+  await page.locator('[data-replay]').click();
+  assert.equal(await page.locator('.constructs .card').count(), current(session).constructs.length);
+  await reveal.waitFor();
+  await reveal.click({ force: true });
+  assert.equal(await page.locator('.show').count(), 0);
+  assert.equal(await count(), 1);
+  await still(page);
+  await check(page);
+
+  // A click or key anywhere skips, and does nothing else.
+  await load();
+  await endTurn();
+  await page.mouse.click(683, 700); // On the hand.
+  assert.equal(await page.locator('.show').count(), 0);
+  assert.equal(await count(), 1);
+  await still(page);
+  await check(page);
+  for (const key of ['1', 'e', 'Enter', ' ']) {
+    await load();
+    await endTurn();
+    await page.keyboard.press(key);
+    assert.equal(await page.locator('.show').count(), 0);
+    assert.equal(await count(), 1, `${key} only skips`);
+  }
+  await still(page);
+  await check(page);
+
+  // Undo goes back to before the turn ended.
+  await load();
+  await endTurn();
+  await reveal.waitFor();
+  await page.keyboard.press('r');
+  assert.equal(await page.locator('.show').count(), 0);
+  assert.equal(await count(), 0);
+  await still(page);
+  await check(page);
+
+  // Reloading in the middle is safe, and with animations off there is nothing to skip or replay.
+  await endTurn();
+  await page.reload();
+  await check(page);
+  assert.equal(await count(), 1);
+  await page.getByLabel('Animations').selectOption('Off');
+  assert.equal(await page.locator('[data-replay]').count(), 0);
+  assert.deepEqual(problems, []);
+  await page.close();
+
+  // The panel also fits a sideways phone.
+  const phone = await open(browser, url, 1, 844, 390, 'blocked', 'nemesis', true);
+  await phone.page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(session));
+  await phone.page.reload();
+  await phone.page.locator('.end-turn').click();
+  if (await phone.page.locator('.end-turn.confirming').isVisible()) await phone.page.locator('.end-turn').click();
+  await phone.page.locator('.reveal').waitFor();
+  await phone.page.waitForTimeout(250);
+  await shoot(phone.page, 'nemesis-trigger-phone');
+  await phone.page.locator('.show').click();
+  await still(phone.page);
+  await check(phone.page);
+  assert.deepEqual(phone.problems, []);
+  await phone.page.close();
+  return "Nemesis's turn: shown, skipped, replayed, undone and reloaded";
 }
 
 /** Samael's cards are consumed and his numbers count up, without holding up the game. */
@@ -786,6 +950,8 @@ try {
     shortcuts(browser, url),
     motion(browser, url),
     movement(browser, url),
+    newCardsWait(browser, url),
+    nemesisTurn(browser, url),
     carousels(browser, url),
     carouselScrolling(browser, url),
     smallThings(browser, url),

@@ -77,8 +77,8 @@ function nemesisVoid(state: GameState, hard: boolean): void {
   }
 }
 
-/** MO's Realms Solo Variant, by mo7189. */
-function nemesisTurn(state: GameState, hard: boolean): void {
+/** The first half of the Nemesis's turn. Returns the trigger card, if there is one. */
+export function nemesisReveal(state: GameState): CardId | undefined {
   for (const card of cardsInRow(state).slice(-2)) {
     state.row[state.row.indexOf(card)] = null;
     state.opponentDiscard.push(card);
@@ -87,11 +87,17 @@ function nemesisTurn(state: GameState, hard: boolean): void {
   refillRow(state);
 
   const trigger = cardsInRow(state)[0];
+  if (trigger !== undefined) addLog(state, { type: 'trigger', card: trigger });
+  return trigger;
+}
+
+/** MO's Realms Solo Variant, by mo7189. */
+function nemesisTurn(state: GameState, hard: boolean): void {
+  const trigger = nemesisReveal(state);
   if (trigger === undefined) {
     gainHonor(state, 'opponent', NEMESIS_HONOR);
     return;
   }
-  addLog(state, { type: 'trigger', card: trigger });
   const { type, faction } = definition(state, trigger);
   if (type === 'construct') {
     for (const card of [...state.constructs]) playerLoses(state, state.constructs, card);

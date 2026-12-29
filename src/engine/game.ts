@@ -1,6 +1,7 @@
 import { EFFECTS } from '../cards/effects.ts';
 import { CARDS } from '../data/cards.generated.ts';
 import { addLog } from './log.ts';
+import { nemesisReveal } from './opponents.ts';
 import {
   acquireCard,
   buyable,
@@ -199,6 +200,19 @@ function endTurn(state: GameState): void {
     state.steps.push({ do: 'opponentTurn' });
   }
   state.steps.push({ do: 'startTurn' });
+}
+
+/**
+ * The position halfway through ending a turn, when the Nemesis has shown its trigger card but not
+ * acted on it. Null if that does not happen. Only for showing the turn; the game never needs it.
+ */
+export function positionAtTrigger(state: GameState): GameState | null {
+  if (state.mode === 'samael' || whyIllegal(state, { type: 'endTurn' }) !== null) return null;
+  const next = cloneState(state);
+  endTurn(next);
+  if (next.steps[0]?.do !== 'opponentTurn' || nemesisReveal(next) === undefined) return null;
+  next.steps = [];
+  return next;
 }
 
 /** Returns the state after an action. The given state is not changed. */

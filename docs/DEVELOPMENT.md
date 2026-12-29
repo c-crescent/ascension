@@ -32,6 +32,7 @@ The browser test needs Chromium: `npx playwright-core install chromium`.
 | `src/session.ts` | Undo and saving |
 | `src/ui/` | The screen. `images.ts` builds every image link |
 | `src/ui/cardMoves.ts`, `motion.tsx` | Which cards moved where, and the animations |
+| `src/ui/opponentTurn.ts` | What to show, step by step, when the opponent plays |
 | `scripts/` | Card import, automatic player, browser test and image check |
 
 ## How it works

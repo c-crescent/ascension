@@ -86,16 +86,15 @@ without scrolling, and the browser games pass with images working, blocked and o
 
 **Done.** `cardMoves` in `src/ui/cardMoves.ts` lists every card's journey between two positions, in the
 order to show it. `src/ui/motion.tsx` shows them; every time is in its `TIMING` table. A whole
-turn's end takes about 2 seconds, and a single move under 0.7.
+turn's end against Samael takes about 2.2 seconds, and a single move up to about 1.
 
 - Draws, plays, purchases, defeats, banishes, discards, reshuffles, lost cards, row slides and new row
   cards all move. Runes, Power and your own Honor light up when they change.
+- New cards, in the hand or the row, stay hidden until everything before them has finished.
 - Any click or key finishes everything at once and still counts. A click on a moving card counts for
   that card. Undo is instant.
 - **Animations** in the top bar: Normal, Fast (half the time) or Off. It starts as Off if the device
   asks for less motion.
-- A card the Nemesis draws and takes in the same turn was never on the table, so only its back is
-  shown, on the center deck. Step 4 should show it properly.
 - The card back is a simple one drawn for this project. The scan site has no card back. The rulebook
   pictures the official one (page 2), but small and blurry.
 
@@ -106,9 +105,13 @@ ends in exactly the same position as with them off.
 
 - **Samael: done.** The cards he takes are consumed where they are, then his numbers count up. The
   project owner decided this is enough.
-- **Nemesis:** the two discards, then the trigger card is shown large with what it means, then the
-  action. Lost Constructs and cards visibly move to your discard pile.
-- A **Skip** button, and a **Replay** button to watch the last turn again.
+- **Nemesis: done.** After its two discards the turn stops for 3 seconds: the trigger card is shown large
+  with what it means, and the cards about to be taken or lost are outlined in red. Then the action plays.
+- **Skip: done.** Any click or key skips, and does nothing else. Undo also works. No button, as the
+  project owner decided.
+- **Replay: done.** A button beside the summary, for every opponent, until the next turn ends.
+- The position at the trigger comes from the engine (`positionAtTrigger`), which runs the same rules
+  and stops halfway. `src/ui/opponentTurn.ts` lists what to show; the real position is saved first.
 
 **Done when** someone who has not read the rules can say what the Nemesis did and why.
 

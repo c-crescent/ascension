@@ -87,6 +87,10 @@ you may skip have a button for it.
 **Animations** in the top bar can be Normal, Fast or Off. You never have to wait for them: any click or
 key finishes them at once and still counts.
 
+**The Nemesis's turn** stops for a moment at its trigger card, to explain what it will do. The cards it
+will take from the row or from you have a red outline. Any click or key skips to the end. **Replay**, beside the
+summary, shows the opponent's last turn again. With Animations off, you only get the summary.
+
 **Card images** in the top bar turns the pictures off and uses text cards. Text also appears by
 itself if a picture is missing.
 
