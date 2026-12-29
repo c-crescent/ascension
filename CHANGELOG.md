@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 (2026-12-29)
+
+- With Storm of Souls, the current Event and the counts below it are in the middle of the screen
+
 ## 0.4.0 (2026-12-29)
 
 Storm of Souls, and the Eternal add-on.

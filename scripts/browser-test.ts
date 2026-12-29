@@ -82,6 +82,14 @@ async function check(page: Page): Promise<void> {
   assert.equal(await page.locator('[data-place=deck] [data-top], [data-place=centerDeck] [data-top]').count(), 0);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   assert(overflow <= 0, `the page is ${overflow}px too wide`);
+  if (state.sets.includes('storm-of-souls')) {
+    const off = await page.evaluate(() =>
+      ['.event-strip', '.resource.runes'].map((name) => {
+        const { left, right } = document.querySelector(name)!.getBoundingClientRect();
+        return Math.abs(left + right - document.documentElement.clientWidth) / 2;
+      }));
+    assert(Math.max(...off) <= 4, `the Event and the Runes are ${off}px off the middle`);
+  }
   await fits(page);
 }
 
