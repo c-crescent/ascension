@@ -18,7 +18,13 @@ export interface Prompt {
   skip: string | null;
 }
 
-export function describePrompt(state: GameState, { step, optional }: PendingChoice): Prompt {
+export function describePrompt(state: GameState, pending: PendingChoice): Prompt {
+  const prompt = promptFor(state, pending);
+  const { fateOf } = pending.step;
+  return fateOf === undefined ? prompt : { ...prompt, text: `Fate of ${definition(state, fateOf).name}: ${prompt.text}` };
+}
+
+function promptFor(state: GameState, { step, optional }: PendingChoice): Prompt {
   const skip = optional ? 'Skip' : null;
   switch (step.do) {
     case 'banish': {
@@ -28,32 +34,65 @@ export function describePrompt(state: GameState, { step, optional }: PendingChoi
         handOrDiscard: 'your Hand or Discard Pile',
         row: 'the Center Row',
       }[step.from];
-      return { text: `${optional ? 'You may banish' : 'Banish'} a card from ${where}.`, skip };
+      if (step.among) return { text: 'You may banish a card that was beside Ravenous Gorph.', skip };
+      const extra = step.monsterHonor ? ` A Monster gives you ${step.monsterHonor} Honor.` : '';
+      return { text: `${optional ? 'You may banish' : 'Banish'} a card from ${where}.${extra}`, skip };
     }
     case 'discardToDraw':
-      return { text: `Discard a card, then draw ${plural(step.draw, 'card')}.`, skip };
+      return { text: step.draw > 0 ? `Discard a card, then draw ${plural(step.draw, 'card')}.` : 'Discard a card.', skip };
     case 'takeFree': {
       const from = step.from === 'row' ? ' in the Center Row' : '';
-      if (step.types.length > 1) {
-        return { text: `You may acquire or defeat any card${from} for free.`, skip };
+      if (step.from === 'piles') {
+        return step.only
+          ? { text: 'You may acquire a Mystic for free. It goes on top of your Deck.', skip }
+          : { text: 'Acquire a Mystic or Heavy Infantry for free. It goes into your Hand.', skip };
+      }
+      if (step.types.includes('monster') && step.types.length > 1) {
+        return { text: `${optional ? 'You may acquire' : 'Acquire'} or defeat any card${from} for free.`, skip };
       }
       const isMonster = step.types[0] === 'monster';
       const limit =
         step.maxCost === undefined ? '' : ` that costs ${step.maxCost} ${isMonster ? 'Power' : 'Runes'} or less`;
-      const what = `${isMonster ? 'Defeat a Monster' : `Acquire a ${capital(step.types[0]!)}`}${from}${limit} for free.`;
+      const what = `${isMonster ? 'Defeat a Monster' : `Acquire a ${step.types.map(capital).join(' or ')}`}${from}${limit} for free.`;
       return { text: step.to === 'deckTop' ? `${what} It goes on top of your Deck.` : what, skip };
     }
     case 'copyHero':
       return { text: 'Copy the effect of a Hero you played this turn.', skip };
-    case 'acquiredToHand':
+    case 'moveAcquired': {
+      const { name } = definition(state, step.card);
       return {
-        text: `Rocket Courier: put ${definition(state, step.card).name} into your Hand?`,
+        text: step.to === 'hand' ? `Rocket Courier: put ${name} into your Hand?` : `Stone Circle: put ${name} on top of your Deck?`,
         skip: 'Leave it in the Discard Pile',
       };
+    }
+    case 'buyFromVoid': {
+      const what = step.type === 'monster' ? 'defeat a Monster' : `acquire a ${step.mechana ? 'Mechana Construct' : capital(step.type)}`;
+      const text = `${what} in the Void, at its normal cost.`;
+      return { text: optional ? `You may ${text}` : capital(text), skip };
+    }
+    case 'constructToHand':
+      return { text: 'You may put a Construct from your Discard Pile into your Hand.', skip };
+    case 'nameCard':
+      return { text: `Name a card in your Deck. If the top card matches, you gain ${step.honor} Honor.`, skip };
+    case 'chooseOne':
+      return { text: chooseOneText(definition(state, step.card)), skip };
     case 'breakTie':
       return { text: 'These cards are tied. Choose which one the Nemesis takes.', skip };
     default:
       throw new Error(`Step ${step.do} has no prompt`);
+  }
+}
+
+function chooseOneText(card: CardDef): string {
+  // A Monster only asks where to put it, once Samael the Fallen is in front of the player.
+  if (card.type === 'monster') return `You defeated ${card.name}. Where does it go?`;
+  switch (card.id) {
+    case 'dharthas-retreat':
+      return "Dhartha's Retreat: you took no card this turn. Draw 2 more cards?";
+    case 'askara-of-fate':
+      return 'You may draw a card.';
+    default:
+      return `${card.name}: choose one.`;
   }
 }
 
@@ -79,7 +118,7 @@ export function describeReveal(at: GameState, after: GameState): Reveal {
   const lost = cards(['lose']);
   const names = (ids: readonly CardId[]) => list(ids.map((id) => definition(at, id).name));
   const honor = events.reduce((sum, entry) => sum + (entry.type === 'honor' && entry.side === 'opponent' ? entry.amount : 0), 0);
-  const stolen = events.reduce((sum, entry) => sum + (entry.type === 'steal' ? entry.amount : 0), 0);
+  const stolen = events.reduce((sum, entry) => sum + (entry.type === 'steal' && entry.side === 'opponent' ? entry.amount : 0), 0);
   const tied = after.pending?.step.do === 'breakTie' ? after.pending.options : [];
 
   const lines: string[] = [];
@@ -125,8 +164,14 @@ export function opponentSummary(state: GameState): string | null {
   let trigger: CardDef | null = null;
   let honor = 0;
   let stolen = 0;
+  let acted = false;
+  const banished: string[] = [];
   for (const entry of state.log) {
-    if (entry.turn !== turn || ('side' in entry && entry.side === 'player')) continue;
+    if (entry.turn !== turn) continue;
+    if ('side' in entry && entry.side === 'opponent') acted = true;
+    // Before the opponent acts, a Fate belongs to the player's own turn.
+    if (acted && entry.type === 'banish' && entry.by !== undefined) banished.push(definition(state, entry.card).name);
+    if ('side' in entry && entry.side === 'player') continue;
     if (entry.type === 'honor') honor += entry.amount;
     else if (entry.type === 'steal') stolen += entry.amount;
     else if (entry.type === 'trigger') trigger = definition(state, entry.card);
@@ -141,11 +186,12 @@ export function opponentSummary(state: GameState): string | null {
   const main = actions.join(' and ') + gained;
 
   const opponent = capital(opponentName(state.mode));
-  if (trigger === null) return main === '' ? null : `${opponent} ${main}.`;
+  const fate = banished.length > 0 ? ` Ravenous Gorph banished ${list(banished)}.` : '';
+  if (trigger === null) return main === '' ? null : `${opponent} ${main}.${fate}`;
   const lost = names.lose!.length > 0 ? ` You lost ${list(names.lose!)}.` : '';
   return (
     `${opponent} discarded ${list(names.nemesisDiscard!)}. ` +
-    `Trigger: ${trigger.name} (${typeLine(trigger)}). It ${main}.${lost}`
+    `Trigger: ${trigger.name} (${typeLine(trigger)}). It ${main}.${lost}${fate}`
   );
 }
 

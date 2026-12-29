@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CARDS } from '../src/data/cards.generated.ts';
+import { CARDS as ALL_CARDS } from '../src/data/cards.generated.ts';
 import type { CardDef, Pile } from '../src/data/types.ts';
 
+const CARDS = ALL_CARDS.filter((card) => card.set === 'fourth-edition');
 const inPile = (pile: Pile) => CARDS.filter((card) => card.pile === pile);
 const copies = (cards: readonly CardDef[]) => cards.reduce((sum, card) => sum + card.copies, 0);
 const byId = (id: string) => CARDS.find((card) => card.id === id);
@@ -46,6 +47,7 @@ describe('Fourth Edition card data', () => {
   it('reads names with commas and apostrophes', () => {
     expect(byId('kor-the-ferromancer')).toEqual({
       id: 'kor-the-ferromancer',
+      set: 'fourth-edition',
       name: 'Kor, the Ferromancer',
       type: 'hero',
       faction: 'mechana',
@@ -58,5 +60,24 @@ describe('Fourth Edition card data', () => {
     });
     expect(byId('watchmakers-altar')?.name).toBe("Watchmaker's Altar");
     expect(byId('xeron-duke-of-lies')).toMatchObject({ cost: { power: 6 }, rewardHonor: 4 });
+  });
+});
+
+describe('Return of the Fallen card data', () => {
+  const fallen = ALL_CARDS.filter((card) => card.set === 'return-of-the-fallen');
+
+  it('adds 31 center deck cards, 65 copies, and no starter or always-available cards', () => {
+    expect(ALL_CARDS.slice(0, 53)).toEqual(CARDS); // Saved games depend on this order.
+    expect(fallen).toHaveLength(31);
+    expect(fallen.every((card) => card.pile === 'center')).toBe(true);
+    expect(copies(fallen)).toBe(65);
+    const ofType = (type: string) => copies(fallen.filter((card) => card.type === type));
+    expect([ofType('hero'), ofType('construct'), ofType('monster')]).toEqual([36, 12, 17]);
+  });
+
+  it('has Monster rewards that match the card text', () => {
+    for (const card of fallen.filter(({ type }) => type === 'monster')) {
+      expect(card.rewardHonor, card.name).toBe(Number(/Reward: Gain (\d+) Honor/.exec(card.text)?.[1]));
+    }
   });
 });

@@ -18,9 +18,10 @@ describe('image links', () => {
     expect(url(id)).toBe(BASE + path);
   });
 
-  it('gives every card its own valid link', () => {
-    const urls = CARDS.map(imageUrl);
+  it('gives every Fourth Edition card its own valid link, and the expansion none', () => {
+    const urls = CARDS.map(imageUrl).filter((link) => link !== null);
     expect(new Set(urls).size).toBe(53);
+    expect(url('lunar-stag')).toBeNull();
     for (const link of urls) {
       expect(new URL(link).href).toBe(link);
       expect(link).toMatch(/\/(10AE|ET)\/[\w,'-]+-(10AE|ET)\.jpg$/);

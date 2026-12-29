@@ -79,7 +79,7 @@ it.each(['nemesis', 'nemesis-hard'] as const)('saves and undoes a %s game', (mod
 });
 
 describe('play all', () => {
-  const from = (state: ReturnType<typeof arrange>): Session => ({ seed: 1, mode: 'samael', honorPool: 50, actions: [], states: [state] });
+  const from = (state: ReturnType<typeof arrange>): Session => ({ seed: 1, mode: 'samael', honorPool: 50, sets: ['fourth-edition'], actions: [], states: [state] });
 
   it('plays the hand and any cards drawn, one undo step each', () => {
     const start = from(arrange({ row: [], hand: ['militia', 'spike-vixen', 'shadow-star'], deck: ['mystic'] }));

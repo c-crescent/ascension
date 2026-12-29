@@ -13,7 +13,7 @@ it.each(['nemesis', 'nemesis-hard'] as const)('stops at the trigger on the way t
   for (let seed = 0; seed < 60; seed++) {
     let before = newGame(seed, mode, 200);
     playRandomGame(seed, 'saver', (after, action) => {
-      const at = action.type === 'endTurn' ? positionAtTrigger(before) : null;
+      const at = positionAtTrigger(before, action);
       if (at) {
         stops++;
         // The same history, so the same cards and the same luck.
@@ -36,7 +36,7 @@ it.each(['nemesis', 'nemesis-hard'] as const)('stops at the trigger on the way t
 
 it('has no trigger to stop at against Samael', () => {
   const start = arrange({});
-  expect(positionAtTrigger(start)).toBeNull();
+  expect(positionAtTrigger(start, { type: 'endTurn' })).toBeNull();
   expect(opponentFrames(start, endTurn(start))).toHaveLength(1);
 });
 
@@ -44,7 +44,7 @@ describe('what the trigger card means', () => {
   /** The two rightmost cards are discarded; `drawn` arrives on the left, the trigger last. */
   const reveal = (trigger: string, row: string[], more: Partial<Parameters<typeof arrange>[0]> = {}) => {
     const start = arrange({ mode: 'nemesis', row: [...row, 'mephit', 'mephit'], centerDeck: ['shadow-star', 'void-initiate', 'muramasa', trigger, 'temple-librarian'], ...more });
-    const at = positionAtTrigger(start)!;
+    const at = positionAtTrigger(start, { type: 'endTurn' })!;
     const after = endTurn(start);
     const { lines, targets } = describeReveal(at, after);
     return { lines, targets: targets.map((card) => (at as GameState).cards[card]) };

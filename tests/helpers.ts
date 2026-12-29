@@ -3,10 +3,10 @@ import type { Action } from '../src/engine/game.ts';
 import { applyAction, newGame } from '../src/engine/game.ts';
 import type { CardId, GameState } from '../src/engine/state.ts';
 
-type Zone = 'deck' | 'hand' | 'played' | 'constructs' | 'discard' | 'void' | 'opponentCards' | 'opponentDiscard';
+type Zone = 'deck' | 'hand' | 'played' | 'constructs' | 'discard' | 'trophies' | 'void' | 'opponentCards' | 'opponentDiscard';
 /** Card names by definition ID. For decks, the last one is the top card. */
 type Layout = Partial<Record<Zone | 'row' | 'centerDeck', string[]>> &
-  Partial<Pick<GameState, 'mode' | 'runes' | 'mechanaRunes' | 'power' | 'honorPool' | 'honorTokens'>>;
+  Partial<Pick<GameState, 'mode' | 'sets' | 'runes' | 'mechanaRunes' | 'power' | 'honorPool' | 'honorTokens'>>;
 
 const DEFAULT_ROW = ['mephit', 'mephit', 'mephit', 'demon-slayer', 'demon-slayer', 'muramasa'];
 
@@ -15,7 +15,7 @@ const DEFAULT_ROW = ['mephit', 'mephit', 'mephit', 'demon-slayer', 'demon-slayer
  * or to Samael's cards if centerDeck is given. Other starter cards go to the box.
  */
 export function arrange(layout: Layout): GameState {
-  const state = newGame(1, layout.mode);
+  const state = newGame(1, layout.mode, undefined, layout.sets);
   const free = new Map<string, CardId[]>();
   state.cards.forEach((id, card) => free.set(id, [...(free.get(id) ?? []), card]));
   const take = (ids: string[] = []) =>
@@ -25,7 +25,7 @@ export function arrange(layout: Layout): GameState {
       return card;
     });
 
-  for (const zone of ['deck', 'hand', 'played', 'constructs', 'discard', 'void', 'opponentCards', 'opponentDiscard'] as const) {
+  for (const zone of ['deck', 'hand', 'played', 'constructs', 'discard', 'trophies', 'void', 'opponentCards', 'opponentDiscard'] as const) {
     state[zone] = take(layout[zone]);
   }
   const row = take(layout.row ?? DEFAULT_ROW);
@@ -33,6 +33,7 @@ export function arrange(layout: Layout): GameState {
   state.centerDeck = take(layout.centerDeck);
   state.box = [];
   for (const def of CARDS) {
+    if (!state.sets.includes(def.set)) continue;
     const rest = free.get(def.id)!;
     if (def.pile === 'always') state.piles[def.id] = rest;
     else if (def.pile === 'starter') state.box.push(...rest);
@@ -44,7 +45,8 @@ export function arrange(layout: Layout): GameState {
   state.power = layout.power ?? 0;
   state.honorPool = layout.honorPool ?? 50;
   state.honorTokens = layout.honorTokens ?? { player: 0, opponent: 0 };
-  state.log = [];
+  // A Fate in the starting row may have left something behind.
+  Object.assign(state, { log: [], steps: [], fates: [], pending: null, used: [] });
   return state;
 }
 
@@ -78,6 +80,9 @@ export function choose(state: GameState, id: string | null): GameState {
   return applyAction(state, { type: 'choose', card });
 }
 
+/** Answers a choice between things that are not cards. */
+export const pick = (state: GameState, option: number) => applyAction(state, { type: 'pick', option });
+
 export const options = (state: GameState) =>
   state.pending && names(state, state.pending.options).sort();
 
@@ -96,6 +101,7 @@ export const allCards = (state: GameState): CardId[] =>
     state.played,
     state.constructs,
     state.discard,
+    state.trophies,
     state.opponentCards,
     state.opponentDiscard,
   ].flat();

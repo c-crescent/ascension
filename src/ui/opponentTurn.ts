@@ -22,27 +22,28 @@ const PAUSE = 500;
 /** What the opponent does after its trigger is not the end of the player's turn. */
 const OPPONENT_ACTS: Action = { type: 'choose', card: null };
 
-/** Ending a turn, with a stop at the Nemesis's trigger card. Samael's turn needs no stop. */
-export function opponentFrames(before: GameState, after: GameState): Frame[] {
-  const endTurn: Action = { type: 'endTurn' };
-  const trigger = positionAtTrigger(before);
-  if (trigger === null) return [{ state: after, action: endTurn, wait: PAUSE }];
+/**
+ * What an action leads to, with a stop at the Nemesis's trigger card if it acts. Samael's turn needs
+ * no stop. The action is ending a turn, or a choice that comes between that and the next turn.
+ */
+export function opponentFrames(before: GameState, after: GameState, action: Action = { type: 'endTurn' }): Frame[] {
+  const wait = after.pending ? 2 * PAUSE : PAUSE;
+  const trigger = positionAtTrigger(before, action);
+  if (trigger === null) return [{ state: after, action, wait }];
   return [
-    { state: trigger, action: endTurn, wait: 0 },
+    { state: trigger, action, wait: 0 },
     { state: trigger, action: null, wait: READ, reveal: describeReveal(trigger, after) },
-    { state: after, action: OPPONENT_ACTS, wait: after.pending ? 2 * PAUSE : PAUSE },
+    { state: after, action: OPPONENT_ACTS, wait },
   ];
 }
 
-/** The last time a turn ended, from just before it, and with the tie the player broke, if any. */
+/** The last time a turn ended, from just before it, with the choices the player made on the way. */
 export function replayFrames({ actions, states }: Session): Frame[] {
   const last = actions.findLastIndex(({ type }) => type === 'endTurn');
   if (last === -1) return [];
-  const frames = [
-    { state: states[last]!, action: null, wait: PAUSE },
-    ...opponentFrames(states[last]!, states[last + 1]!),
-  ];
-  const wasTied = states[last + 1]!.pending?.step.do === 'breakTie';
-  if (wasTied && actions[last + 1]) frames.push({ state: states[last + 2]!, action: actions[last + 1]!, wait: PAUSE });
+  const frames: Frame[] = [{ state: states[last]!, action: null, wait: PAUSE }];
+  for (let index = last; index < actions.length && states[index]!.turn === states[last]!.turn; index++) {
+    frames.push(...opponentFrames(states[index]!, states[index + 1]!, actions[index]));
+  }
   return frames;
 }

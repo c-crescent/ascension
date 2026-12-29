@@ -1,3 +1,4 @@
+import { EFFECTS } from '../cards/effects.ts';
 import { addLog } from './log.ts';
 import { shuffle } from './rng.ts';
 import type { CardId, GameState, Side } from './state.ts';
@@ -15,14 +16,10 @@ export function removeFrom(zone: CardId[], card: CardId): void {
 export function drawCards(state: GameState, count: number): void {
   let drawn = 0;
   while (drawn < count) {
-    if (state.deck.length === 0) {
-      if (state.discard.length === 0) break;
-      state.deck = state.discard;
-      state.discard = [];
-      shuffle(state, state.deck);
-      addLog(state, { type: 'reshuffle', what: 'deck' });
-    }
-    state.hand.push(state.deck.pop()!);
+    fillDeck(state);
+    const card = state.deck.pop();
+    if (card === undefined) break;
+    state.hand.push(card);
     drawn++;
   }
   if (drawn > 0) addLog(state, { type: 'draw', amount: drawn });
@@ -43,13 +40,17 @@ function drawFromCenter(state: GameState): CardId | undefined {
   return state.centerDeck.pop();
 }
 
-/** Slides the row right and fills it from the left. */
+/**
+ * Slides the row right and fills it from the left. New cards enter further left each time, so
+ * putting the newest Fate first keeps them in order: from the center deck outward.
+ */
 export function refillRow(state: GameState): void {
   const row: (CardId | null)[] = state.row.filter((card) => card !== null);
   while (row.length < ROW_SIZE) {
     const card = drawFromCenter(state);
     if (card === undefined) break;
     row.unshift(card);
+    if (EFFECTS[definition(state, card).id]?.fate) state.fates.unshift(card);
   }
   while (row.length < ROW_SIZE) row.unshift(null);
   state.row = row;
@@ -67,12 +68,23 @@ export function gainHonor(state: GameState, side: Side, amount: number): void {
  * Takes a card out of the center row, puts it where it belongs, then refills the row.
  * Monsters go to the Void before the refill, as the rulebook FAQ says.
  */
-export function takeFromRow(state: GameState, card: CardId, side: Side): void {
+export function takeFromRow(
+  state: GameState,
+  card: CardId,
+  to: 'void' | 'discard' | 'opponentCards' | 'trophies',
+): void {
   const index = state.row.indexOf(card);
   if (index === -1) throw new Error(`Card ${card} is not in the center row`);
   state.row[index] = null;
-  if (definition(state, card).type === 'monster') state.void.push(card);
-  else if (side === 'player') state.discard.push(card);
-  else state.opponentCards.push(card);
+  state[to].push(card);
   refillRow(state);
+}
+
+/** Shuffles the discard pile into an empty deck. */
+export function fillDeck(state: GameState): void {
+  if (state.deck.length > 0 || state.discard.length === 0) return;
+  state.deck = state.discard;
+  state.discard = [];
+  shuffle(state, state.deck);
+  addLog(state, { type: 'reshuffle', what: 'deck' });
 }

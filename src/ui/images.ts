@@ -11,7 +11,9 @@ const EXCEPTIONS: Readonly<Record<string, string>> = {
   cultist: 'ET/Cultist-ET.jpg',
 };
 
-export function imageUrl(card: Pick<CardDef, 'id' | 'name'>): string {
+/** Null if the site has no scan. It has almost none from Return of the Fallen. */
+export function imageUrl(card: Pick<CardDef, 'id' | 'name' | 'set'>): string | null {
+  if (card.set !== 'fourth-edition') return null;
   const path = EXCEPTIONS[card.id] ?? `10AE/${card.name.replaceAll(' ', '-')}-10AE.jpg`;
   return IMAGE_BASE + path.split('/').map((part) => encodeURIComponent(part).replaceAll('%2C', ',')).join('/');
 }

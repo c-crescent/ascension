@@ -5,10 +5,13 @@ import { definition } from './state.ts';
 export type LogEvent =
   | { type: 'turn' }
   | { type: 'play' | 'use' | 'acquire' | 'defeat'; side: Side; card: CardId }
-  | { type: 'banish' | 'discard' | 'copy' | 'toHand'; card: CardId }
+  /** by: the card that banished it by itself, if the player did not choose to. */
+  | { type: 'banish'; card: CardId; by?: CardId }
+  | { type: 'discard' | 'copy' | 'toHand' | 'toDeck' | 'name' | 'reveal' | 'fate' | 'toBottom'; card: CardId }
   /** What the Nemesis does: discard from the row, reveal the trigger, make the player lose cards. */
   | { type: 'nemesisDiscard' | 'trigger' | 'lose'; card: CardId }
-  | { type: 'steal'; amount: number }
+  /** side: who gains it. */
+  | { type: 'steal'; side: Side; amount: number }
   | { type: 'extraTurn' }
   | { type: 'honor'; side: Side; amount: number }
   | { type: 'draw'; amount: number }
@@ -36,13 +39,23 @@ export function describeLog(state: GameState, entry: LogEntry): string {
     case 'defeat':
       return `${who(entry.side)} defeated ${name(entry.card)}`;
     case 'banish':
-      return `You banished ${name(entry.card)}`;
+      return `${entry.by === undefined ? 'You' : name(entry.by)} banished ${name(entry.card)}`;
     case 'discard':
       return `You discarded ${name(entry.card)}`;
     case 'copy':
       return `You copied ${name(entry.card)}`;
     case 'toHand':
       return `You put ${name(entry.card)} into your Hand`;
+    case 'toDeck':
+      return `You put ${name(entry.card)} on top of your Deck`;
+    case 'toBottom':
+      return `You put ${name(entry.card)} on the bottom of the Center Deck`;
+    case 'name':
+      return `You named ${name(entry.card)}`;
+    case 'reveal':
+      return `You revealed ${name(entry.card)}`;
+    case 'fate':
+      return `Fate: ${name(entry.card)}`;
     case 'nemesisDiscard':
       return `${capital(opponent)} discarded ${name(entry.card)}`;
     case 'trigger':
@@ -50,7 +63,9 @@ export function describeLog(state: GameState, entry: LogEntry): string {
     case 'lose':
       return `You lost ${name(entry.card)} to your Discard Pile`;
     case 'steal':
-      return `${capital(opponent)} stole ${entry.amount} Honor from you`;
+      return entry.side === 'player'
+        ? `You stole ${entry.amount} Honor from ${opponent}`
+        : `${capital(opponent)} stole ${entry.amount} Honor from you`;
     case 'extraTurn':
       return 'You take an extra turn';
     case 'honor':

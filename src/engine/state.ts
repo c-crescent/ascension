@@ -1,5 +1,5 @@
 import { CARDS } from '../data/cards.generated.ts';
-import type { CardDef } from '../data/types.ts';
+import type { CardDef, SetId } from '../data/types.ts';
 import type { LogEntry } from './log.ts';
 import type { PendingChoice, Step } from './steps.ts';
 
@@ -16,6 +16,7 @@ export const HONOR_POOL = 50;
 
 export interface GameState {
   mode: OpponentMode;
+  sets: readonly SetId[];
   rng: number;
   turn: number;
   /** Definition ID of every physical card. Never changes during a game. */
@@ -37,6 +38,8 @@ export interface GameState {
   played: CardId[];
   constructs: CardId[];
   discard: CardId[];
+  /** Monsters kept face up in front of the player for good: Samael the Fallen. */
+  trophies: CardId[];
   runes: number;
   /** Runes that can only be spent to acquire Mechana Constructs. */
   mechanaRunes: number;
@@ -48,11 +51,21 @@ export interface GameState {
   constructDiscount: number;
   /** Power owed when the next Lifebound Hero is played this turn. */
   lifeboundBonus: number;
+  /** Honor for every Lifebound Hero played from now on this turn. */
+  lifeboundHonor: number;
+  /** Honor owed when the next Monster in the center row or the Void is defeated this turn. */
+  monsterBonus: number;
+  /** All Constructs count as Mechana Constructs this turn. */
+  allMechana: boolean;
+  /** Whether the player has acquired or defeated a card this turn. */
+  tookCard: boolean;
   rowMonstersDefeated: number;
   extraTurns: number;
 
   /** Effect steps still to do, next one first. */
   steps: Step[];
+  /** Cards that entered the center row and whose Fate has not happened yet, first one first. */
+  fates: CardId[];
   /** While this is set, the only legal action is to choose. */
   pending: PendingChoice | null;
 
@@ -95,8 +108,10 @@ export function cloneState(state: GameState): GameState {
     played: [...state.played],
     constructs: [...state.constructs],
     discard: [...state.discard],
+    trophies: [...state.trophies],
     used: [...state.used],
     steps: [...state.steps],
+    fates: [...state.fates],
     opponentCards: [...state.opponentCards],
     opponentDiscard: [...state.opponentDiscard],
     honorTokens: { ...state.honorTokens },
