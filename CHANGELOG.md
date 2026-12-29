@@ -12,6 +12,9 @@
 - Text cards use icons for Runes, Power and Honor, and much larger text
 - The log counts repeats on one line and separates turns more clearly
 - Keyboard shortcuts for the hand, Play all, End turn, Undo, Skip and the log. Press ? for the list
+- Samael visibly consumes the cards he takes, then his numbers count up. Off if your device asks for
+  less motion
+- Samael's pool sits next to the Void. Both open as a carousel of cards, newest first
 - Restyled turn buttons beside the hand. End turn asks "End anyway?" on the button itself
 - Made for wide screens. Upright phones are no longer supported; turn the phone sideways
 

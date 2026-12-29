@@ -17,13 +17,14 @@ interface CardProps {
   marked?: boolean;
   /** Shows only the top of the card: its name and art. */
   cropped?: boolean;
+  tabIndex?: number;
 }
 
 /**
  * Everything written on the text card sits under the scan. It shows only if there is no scan,
  * and screen readers can always read it.
  */
-export function Card({ card, onClick, verb, price, badge, marked, cropped }: CardProps) {
+export function Card({ card, onClick, verb, price, badge, marked, cropped, tabIndex }: CardProps) {
   const preview = usePreview(card);
   const printed = printedCost(card);
   const amount = price ?? printed;
@@ -38,6 +39,7 @@ export function Card({ card, onClick, verb, price, badge, marked, cropped }: Car
       aria-disabled={onClick === null}
       aria-description={onClick ? verb : undefined}
       data-card={card.id}
+      tabIndex={tabIndex}
       onClick={() => onClick?.()}
       {...preview}
     >

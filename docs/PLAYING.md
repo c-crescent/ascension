@@ -76,8 +76,10 @@ you may skip have a button for it.
 - **Your Constructs** are on the left above your hand, and the Heroes you played are on the right.
 - **Gold star at the bottom of a card:** the Honor it gives you at the end of the game.
 - **For Mechana Constructs:** Runes from cards like Watchmaker's Altar. They are spent first.
-- **Decks and piles:** click one to see what is in it, listed by name and never in order. The center
-  deck shows only its size.
+- **Samael's pool** (or the Nemesis's) holds the cards your opponent owns, and **the Void** the cards
+  that were banished or defeated. Click one to scroll through its cards, newest first.
+- **Your deck and discard pile:** click one for a list of names, never in order. The center deck
+  shows only its size.
 - **Log:** everything that has happened, turn by turn. "×3" means it happened three times in a row.
 
 **See a card up close:** hover over it, move to it with Tab, or press and hold it on a phone.

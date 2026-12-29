@@ -12,11 +12,13 @@ import { capital, MODE_LABELS, opponentName } from '../names.ts';
 import type { Session } from '../session.ts';
 import { current, perform, playAll, undo } from '../session.ts';
 import { Card } from './Card.tsx';
+import { Carousel } from './Carousel.tsx';
+import { Count, prepareConsume } from './motion.tsx';
 import type { IconName } from './Icon.tsx';
 import { Icon } from './Icon.tsx';
 import { Preview, PreviewContext, usePreviewState } from './preview.tsx';
 import { ImagesOn } from './Scan.tsx';
-import { describePrompt, logLines, opponentSummary, plural } from './text.ts';
+import { describePrompt, logLines, opponentSummary } from './text.ts';
 
 function logClass(entry: LogEntry): string {
   if (entry.type === 'turn') return 'turn';
@@ -84,6 +86,26 @@ function Pile({ title, state, cards, name }: {
   );
 }
 
+/** A pile beside the center deck. Opens its cards as a carousel. */
+function OpenPile({ title, state, cards, name, counts = false }: {
+  title: string;
+  state: GameState;
+  cards: readonly CardId[];
+  name: string;
+  /** Counts up when it grows. */
+  counts?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" class={`pile ${name}`} data-pile={name} onClick={() => setOpen(true)}>
+        <b>{counts ? <Count value={cards.length} state={state} /> : cards.length}</b> {title}
+      </button>
+      {open && <Carousel title={title} state={state} cards={cards} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 function Resource({ icon, label, amount, extra }: {
   icon: IconName;
   label: string;
@@ -105,12 +127,13 @@ function Resource({ icon, label, amount, extra }: {
 function Totals({ state, side }: { state: GameState; side: Side }) {
   const total = score(state, side);
   const tokens = state.honorTokens[side];
+  const number = (value: number) => (side === 'opponent' ? <Count value={value} state={state} /> : value);
   return (
     <span class="totals">
       {side === 'player' ? 'You' : state.mode === 'samael' ? 'Samael' : 'Nemesis'} <Icon name="honor" />
-      <b data-total={side}>{total}</b>{' '}
+      <b data-total={side}>{number(total)}</b>{' '}
       <small>
-        {plural(tokens, 'token')} + {total - tokens} on cards
+        {number(tokens)} {tokens === 1 ? 'token' : 'tokens'} + {number(total - tokens)} on cards
       </small>
     </span>
   );
@@ -152,6 +175,8 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
   const root = useRef<HTMLDivElement>(null);
   const help = useRef<HTMLDialogElement>(null);
   const endButton = useRef<HTMLButtonElement>(null);
+  const motionLayer = useRef<HTMLDivElement>(null);
+  const consume = useRef<((layer: HTMLElement) => void) | null>(null);
   const usedKeyboard = useRef(false);
   const { shown, controls } = usePreviewState();
 
@@ -160,6 +185,9 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
   useLayoutEffect(() => {
     setConfirming(false);
     controls.hide(); // The card it belongs to may have moved.
+    motionLayer.current!.replaceChildren(); // A new move ends any animation.
+    consume.current?.(motionLayer.current!);
+    consume.current = null;
     if (state.result) window.scrollTo(0, 0);
     if (!usedKeyboard.current || document.activeElement !== document.body) return;
     root.current
@@ -196,7 +224,18 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
   const undoMove = () => session.actions.length > 0 && update(undo(session));
   const endTurn = () => {
     if (!confirming && hasMovesLeft(state)) setConfirming(true);
-    else act({ type: 'endTurn' });
+    else {
+      const next = perform(session, { type: 'endTurn' });
+      if (state.mode === 'samael') {
+        const taken = current(next)
+          .log.slice(state.log.length)
+          .filter((entry) => (entry.type === 'acquire' || entry.type === 'defeat') && entry.side === 'opponent')
+          .map((entry) => state.row.indexOf((entry as { card: CardId }).card));
+        const slots = root.current!.querySelector('.row')!.children;
+        consume.current = prepareConsume(taken.flatMap((index) => slots[index] ?? []));
+      }
+      update(next);
+    }
   };
 
   const onShortcut = (event: KeyboardEvent) => {
@@ -275,15 +314,6 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
         >
           <header class="top">
             <Totals state={state} side="opponent" />
-            <Pile
-              name="taken"
-              title={state.mode === 'samael' ? 'cards taken' : 'cards acquired'}
-              state={state}
-              cards={state.opponentCards}
-            />
-            {state.mode !== 'samael' && (
-              <Pile name="nemesis-discard" title="discarded" state={state} cards={state.opponentDiscard} />
-            )}
             <span class="buttons">
               <label class="switch">
                 <input
@@ -341,11 +371,27 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                 />
                 <Resource icon="power" label="Power" amount={state.power} />
               </section>
-              <section class="decks" aria-label="Center deck and Void">
+              <section class="decks" aria-label="Center deck, opponent's cards and Void">
                 <span class="pile center-deck">
                   <b>{state.centerDeck.length}</b> Center deck
                 </span>
-                <Pile name="void-pile" title="The Void" state={state} cards={state.void} />
+                <OpenPile
+                  name="taken"
+                  title={state.mode === 'samael' ? "Samael's pool" : "Nemesis's pool"}
+                  state={state}
+                  cards={state.opponentCards}
+                  counts
+                />
+                {state.mode !== 'samael' && (
+                  <OpenPile
+                    name="nemesis-discard"
+                    title="Its discards"
+                    state={state}
+                    cards={state.opponentDiscard}
+                    counts
+                  />
+                )}
+                <OpenPile name="void-pile" title="The Void" state={state} cards={state.void} />
               </section>
             </div>
 
@@ -467,6 +513,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
               <button type="submit">Close</button>
             </form>
           </dialog>
+          <div class="motion" ref={motionLayer} aria-hidden="true" inert />
           <Preview shown={shown} />
         </div>
       </PreviewContext.Provider>

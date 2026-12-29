@@ -64,9 +64,9 @@ async function fits(page: Page): Promise<void> {
   assert(hidden <= 0, `${hidden}px of the table is hidden`);
 }
 
-async function open(browser: Browser, url: string, seed: number, width: number, height: number, images: Images = 'working', mode: OpponentMode = 'samael') {
+async function open(browser: Browser, url: string, seed: number, width: number, height: number, images: Images = 'working', mode: OpponentMode = 'samael', motion = false) {
   const phone = height < 500;
-  const page = await browser.newPage({ viewport: { width, height }, isMobile: phone, hasTouch: phone });
+  const page = await browser.newPage({ viewport: { width, height }, isMobile: phone, hasTouch: phone, reducedMotion: motion ? 'no-preference' : 'reduce' });
   const problems: string[] = [];
   // Everything outside the test server is answered here, so nothing reaches the internet.
   await page.route(
@@ -186,9 +186,146 @@ async function playByKeyboard(browser: Browser, url: string, seed: number) {
   return 'keyboard: played a full game';
 }
 
+/** The opponent's cards and the Void open as carousels that scroll by button, key and wheel. */
+async function carousels(browser: Browser, url: string) {
+  for (const mode of ['samael', 'nemesis'] as const) {
+    const session = findPosition(mode, (session) => {
+      const { opponentCards, void: banished, pending } = current(session);
+      return opponentCards.length >= 8 && banished.length >= 7 && pending !== null;
+    });
+    const { page, problems } = await open(browser, url, 1, 1366, 768, 'working', mode);
+    await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(session));
+    await page.reload();
+    await fits(page);
+    const tops = await page.locator('.decks .pile').evaluateAll((all) => all.map((pile) => pile.clientHeight));
+    assert(Math.max(...tops) < 70, `pile labels stay on one line: ${tops}`);
+    const state = current(session);
+    const piles = [['taken', state.opponentCards], ['void-pile', state.void]] as const;
+    for (const [name, cards] of piles) {
+      const button = page.locator(`[data-pile=${name}]`);
+      await button.click();
+      const dialog = page.getByRole('dialog');
+      const shown = await dialog.locator('.card').evaluateAll((all) => all.map((card) => card.getAttribute('data-card')));
+      assert.deepEqual(shown, cards.toReversed().map((card) => state.cards[card]), 'every card, newest first');
+      const left = () => dialog.locator('.track').evaluate((track) => track.scrollLeft);
+      const [back, next] = [dialog.getByLabel('Previous cards'), dialog.getByLabel('Next cards')];
+      await page.waitForFunction(() => document.querySelectorAll('.carousel .scan.ready').length > 0);
+      await shoot(page, `carousel-${mode}-${name}`);
+      assert(await back.isDisabled());
+      await page.keyboard.press('ArrowRight');
+      const step = await left();
+      assert(step > 200 && step < 300, `an arrow key moves one card, not ${step}px`);
+      await page.keyboard.press('ArrowLeft');
+      assert.equal(await left(), 0);
+      while (await next.isEnabled()) {
+        const before = await left();
+        await next.click();
+        assert((await left()) > before);
+        await page.waitForTimeout(50);
+      }
+      assert(await back.isEnabled());
+      await dialog.locator('.track').hover();
+      const end = await left();
+      await page.mouse.wheel(0, -400);
+      await page.waitForFunction((end) => document.querySelector('.carousel .track')!.scrollLeft < end, end);
+      await page.keyboard.press('r'); // Shortcuts pause.
+      await page.keyboard.press('Escape');
+      assert.equal(await dialog.count(), 0);
+      assert(await button.evaluate((element) => element === document.activeElement), 'focus returns');
+    }
+    assert.equal((await saved(page)).actions.length, session.actions.length);
+    assert.deepEqual(problems, []);
+    await page.close();
+  }
+  return "carousels: opponent's cards and Void, against both opponents";
+}
+
+/** Scrolls a carousel the way people do: wheel notches, dragging, quick presses and swipes. */
+async function carouselScrolling(browser: Browser, url: string) {
+  const session = findPosition('samael', (session) => current(session).opponentCards.length >= 12);
+  for (const [width, height] of [[1366, 768], [844, 390]] as const) {
+    const { page, problems } = await open(browser, url, 1, width, height, 'blocked', 'samael', true);
+    await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(session));
+    await page.reload();
+    await page.locator('[data-pile=taken]').click();
+    const track = page.locator('.track');
+    const left = () => track.evaluate((element) => Math.round(element.scrollLeft));
+    /** Waits long enough for the row to spring back, if it were going to. */
+    const settled = async () => {
+      await page.waitForTimeout(600);
+      return left();
+    };
+    if (height > 500) {
+      const step = await track.evaluate(({ children: [a, b] }) => (b as HTMLElement).offsetLeft - (a as HTMLElement).offsetLeft);
+      await track.hover();
+      await page.mouse.wheel(0, 100);
+      assert.equal(await settled(), 100, 'one wheel notch stays where it is');
+      await page.mouse.wheel(40, 0);
+      assert.equal(await settled(), 140, 'a sideways wheel works too');
+      const { x, y } = (await track.boundingBox())!;
+      await page.mouse.move(x + 700, y + 100);
+      await page.mouse.down();
+      await page.mouse.move(x + 400, y + 100, { steps: 6 });
+      await page.mouse.up();
+      assert.equal(await settled(), 440, 'dragging follows the mouse');
+      await page.mouse.move(x + 100, y + 100);
+      assert.equal(await left(), 440, 'letting go ends the drag');
+      await page.mouse.wheel(0, -2000);
+      assert.equal(await settled(), 0);
+      for (let press = 0; press < 3; press++) await page.keyboard.press('ArrowRight');
+      assert.equal(await settled(), 3 * step, 'quick presses add up');
+    } else {
+      const touch = await page.context().newCDPSession(page);
+      const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number) =>
+        touch.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y: 180 }] });
+      await send('touchStart', 600);
+      for (let x = 570; x >= 300; x -= 30) await send('touchMove', x);
+      await send('touchEnd');
+      assert((await settled()) > 200, 'swiping scrolls');
+    }
+    assert(await page.getByRole('dialog').isVisible());
+    assert.deepEqual(problems, []);
+    await page.close();
+  }
+  return 'carousel scrolling: wheel, drag, quick keys and swipe';
+}
+
+/** Samael's cards are consumed and his numbers count up, without holding up the game. */
+async function motion(browser: Browser, url: string) {
+  const { page, problems } = await open(browser, url, 11, 1366, 768, 'working', 'samael', true);
+  const total = page.locator('[data-total=opponent]');
+  const ghosts = page.locator('.motion .consumed');
+  await page.locator('[data-play-all]').click();
+  await page.keyboard.press('e');
+  if ((await page.locator('.end-turn').innerText()) !== 'End turn') await page.keyboard.press('e');
+  assert.equal(await total.innerText(), '0', 'the number waits for the cards');
+  assert.equal(await ghosts.count(), 2);
+  const after = current(await saved(page));
+  assert.equal(after.turn, 2, 'the game itself does not wait');
+  await page.waitForTimeout(330);
+  await shoot(page, 'samael-consumes');
+  await page.waitForFunction((value) => document.querySelector('[data-total=opponent]')!.textContent === value, String(score(after, 'opponent')));
+  assert.equal(await ghosts.count(), 0);
+  await check(page);
+
+  // The next move finishes everything at once.
+  await page.keyboard.press('e');
+  await page.keyboard.press('e');
+  assert(await ghosts.count() > 0);
+  await page.keyboard.press('1');
+  assert.equal(await ghosts.count(), 0);
+  await check(page);
+  // Undo shows the old numbers without counting.
+  for (let left = (await saved(page)).actions.length; left > 0; left--) await page.keyboard.press('r');
+  await check(page);
+  assert.deepEqual(problems, []);
+  await page.close();
+  return "motion: Samael's turn, interrupted and undone";
+}
+
 /** Plays a whole game with shortcuts only, buying with the mouse, then checks each key's limits. */
 async function shortcuts(browser: Browser, url: string) {
-  const { page, problems } = await open(browser, url, 18, 1366, 768);
+  const { page, problems } = await open(browser, url, 18, 1366, 768, 'working', 'samael', true);
   const press = (key: string) => page.keyboard.press(key);
   const count = async () => (await saved(page)).actions.length;
   const endButton = page.locator('.end-turn');
@@ -548,6 +685,9 @@ try {
     paidConstruct(browser, url),
     playByKeyboard(browser, url, 13),
     shortcuts(browser, url),
+    motion(browser, url),
+    carousels(browser, url),
+    carouselScrolling(browser, url),
     smallThings(browser, url),
     cardImages(browser, url),
   ]);

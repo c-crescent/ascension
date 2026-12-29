@@ -95,7 +95,8 @@ key finishes the animation at once.
 
 ### 4. Opponent's turn, step by step
 
-- **Samael:** the first card leaves, the row slides, then the second card leaves.
+- **Samael: done.** The cards he takes are consumed where they are, then his numbers count up. The
+  project owner decided this is enough.
 - **Nemesis:** the two discards, then the trigger card is shown large with what it means, then the
   action. Lost Constructs and cards visibly move to your discard pile.
 - A **Skip** button, and a **Replay** button to watch the last turn again.
