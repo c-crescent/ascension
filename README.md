@@ -48,11 +48,11 @@ The `Confidence` column shows which applies:
 
 | Confidence | Cards |
 |---|---|
-| Scan of the printed card | 547 |
+| Scan of the printed card | 549 |
 | Scan of a later printing | 53 |
-| Two or more typed sources agree | 391 |
-| One typed source only | 194 |
-| Sources conflict | 3 |
+| Two or more typed sources agree | 390 |
+| One typed source only | 192 |
+| Sources conflict | 4 |
 
 ## Reading the columns
 
@@ -65,7 +65,7 @@ The `Confidence` column shows which applies:
 
 - The 2nd and 3rd Editions are left out. The only data found was a copy of the original set, with no scans.
 - Chronicle of the Godslayer was checked against a reprint marked ©2013, not a 2010 card.
-- Storm of Souls, Rise of Vigil and Realms Unraveled are missing most copy counts. Chronicle of the Godslayer has them for 34 of 53 cards.
+- Rise of Vigil and Realms Unraveled are missing most copy counts. Chronicle of the Godslayer has them for 34 of 53 cards.
 - The Rat King, Rat Queen and Leprechaun theme packs and the promos have no copy counts.
 - Promos have no cost, honor value or faction. Seven of the 47 have a monster honor reward.
 - The Fourth Edition cards are marked ©2020. The Cultist is the only one without a scan, but the official rulebook pictures it with the same cost and reward. The card files still list it under typed sources. The source site calls the set the 10th Anniversary Edition.

@@ -4,7 +4,7 @@ import { EFFECTS } from '../cards/effects.ts';
 import type { Action } from '../engine/game.ts';
 import { legalActions, whyIllegal } from '../engine/game.ts';
 import type { LogEntry } from '../engine/log.ts';
-import { runePrice } from '../engine/moves.ts';
+import { powerCost, powerPrice, runePrice, trophyOf } from '../engine/moves.ts';
 import { score } from '../engine/score.ts';
 import { setNames } from '../data/sets.ts';
 import type { CardId, GameState, Side } from '../engine/state.ts';
@@ -25,7 +25,7 @@ import type { IconName } from './Icon.tsx';
 import { Icon } from './Icon.tsx';
 import { HAS_SCANS } from './images.ts';
 import { PicturesContext, usePictureStatus } from './Pictures.tsx';
-import { Preview, PreviewContext, usePreviewState } from './preview.tsx';
+import { Preview, PreviewContext, usePreview, usePreviewState } from './preview.tsx';
 import { ImagesOn, Scan } from './Scan.tsx';
 import { Vortex } from './Vortex.tsx';
 import { describePrompt, logLines, opponentSummary } from './text.ts';
@@ -179,8 +179,49 @@ function Resource({ icon, label, amount, extra }: {
 
 /** A Monster in the hand gives its cost in Power, which the card itself does not say. */
 function playedPower(state: GameState, card: CardId): string | null {
-  const { type, cost } = definition(state, card);
-  return type === 'monster' && cost !== null && 'power' in cost ? `Gives ${cost.power} Power` : null;
+  return definition(state, card).type === 'monster' ? `Gives ${powerCost(state, card)} Power` : null;
+}
+
+/** What makes cards cheaper for the rest of this turn. */
+function turnNotes(state: GameState): string {
+  const { mechanaRunes, constructDiscount, mechanaDiscount, heroDiscount, heroesForHonor, powerDiscount } = state;
+  return [
+    mechanaRunes > 0 && `+${mechanaRunes} for Mechana Constructs.`,
+    constructDiscount > 0 && `Next Construct costs ${constructDiscount} less.`,
+    mechanaDiscount > 0 && `Next Mechana Construct costs ${mechanaDiscount} less.`,
+    heroDiscount > 0 && `Next Hero costs ${heroDiscount} less.`,
+    heroesForHonor && 'Center Row Heroes cost their Honor.',
+    powerDiscount > 0 && `Next Monster costs ${powerDiscount} less.`,
+  ].filter(Boolean).join(' ');
+}
+
+/** The current Event, as a strip of its art. The preview shows the whole card, also after a tap. */
+function EventStrip({ state }: { state: GameState }) {
+  const { show, hide } = useContext(PreviewContext);
+  const card = state.event === null ? null : definition(state, state.event);
+  const preview = usePreview(card);
+  if (card === null) return <span class="event-strip none" data-place="event"><span class="event-art">No Event</span></span>;
+  return (
+    <button
+      type="button"
+      class={`event-strip ${card.faction ?? card.type}`}
+      data-place="event"
+      data-event={card.id}
+      aria-label={`Current Event: ${card.name}. ${card.text}`}
+      {...preview}
+      onClick={(event) => {
+        show(card, event.currentTarget, 0);
+        addEventListener('pointerdown', hide, { once: true, capture: true });
+      }}
+    >
+      <span class="event-art">
+        <span key={state.event} class="event-face" data-top={state.event!}>
+          <b>{card.name}</b>
+          <Scan key={card.id} card={card} />
+        </span>
+      </span>
+    </button>
+  );
 }
 
 function Totals({ state, side }: { state: GameState; side: Side }) {
@@ -212,13 +253,14 @@ const SHORTCUTS = [
 const HOLD = 1000;
 
 /** Saving these for a later turn is normal. */
-const OFTEN_SAVED = ['tablet-of-times-dawn', 'reclamax'];
+const OFTEN_SAVED = ['tablet-of-times-dawn', 'reclamax', 'autobuilder-5-0', 'cog-maw', 'dream-machine'];
 
 /** Whether ending the turn now would waste something. */
 function hasMovesLeft(state: GameState): boolean {
   return legalActions(state).some(
     (action) =>
       action.type !== 'endTurn' &&
+      !(action.type === 'useCard' && state.trophies.includes(action.card)) &&
       !(action.type === 'useConstruct' && OFTEN_SAVED.includes(definition(state, action.card).id)),
   );
 }
@@ -313,11 +355,15 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
   const prompt = pending && describePrompt(state, pending);
   const summary = opponentSummary(state);
   // During the opponent's own turn, the marks would point at the wrong cards.
-  const showNext = !show && !result && pending?.step.do !== 'breakTie';
+  const showNext = !show && !result && pending?.step.do !== 'breakTie' && pending?.step.do !== 'saveConstruct';
   const choices = pending?.step.do === 'chooseOne' ? pending.step.choices : [];
   /** Cards to choose from that are not on the table. */
-  const hiddenOptions = ([['In your Discard Pile', state.discard], ['In the Void', state.void], ['In your Deck', state.deck]] as const)
-    .map(([title, zone]) => ({ title, cards: pending?.options.filter((card) => zone.includes(card)) ?? [] }))
+  const isReveal = pending?.step.do === 'takeRevealed';
+  const hiddenOptions = [
+    ...([['In your Discard Pile', state.discard], [isReveal ? 'Revealed' : 'In the Void', state.void], ['In your Deck', state.deck]] as const)
+      .map(([title, zone]) => ({ title, cards: pending?.options.filter((card) => zone.includes(card)) ?? [] })),
+    { title: 'On top of your Deck', cards: pending?.step.do === 'chooseOne' && pending.step.about === 'peek' ? [pending.step.card] : [] },
+  ]
     .filter(({ cards }) => cards.length > 0);
   /** The card whose Fate is happening, or is asking something. */
   const fateCard = show ? show.frames[0]!.fate : pending?.step.fateOf;
@@ -336,7 +382,7 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
     const isMonster = definition(state, card).type === 'monster';
     return {
       ...behaviour(card, { type: isMonster ? 'defeat' : 'acquire', card }, isMonster ? 'Defeat' : 'Acquire'),
-      price: isMonster ? undefined : runePrice(state, card),
+      price: isMonster ? powerPrice(state, card) : runePrice(state, card),
     };
   };
 
@@ -439,6 +485,19 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
     const ability = EFFECTS[definition(state, card).id]?.abilities?.[0];
     return behaviour(card, ability ? { type: 'useConstruct', card, ability: 0 } : null, ability?.label ?? '');
   };
+
+  /** A Trophy is clicked to banish it for its effect. */
+  const inFront = (card: CardId) => {
+    const trophy = trophyOf(state, card);
+    return behaviour(card, { type: 'useCard', card }, trophy ? `Banish it: ${trophy.label}` : '');
+  };
+  /** Snake Shaman's trade can wait until later in the turn. */
+  const canTrade = (card: CardId) => state.traders.includes(card);
+  const onTable = (card: CardId) => behaviour(card, canTrade(card) ? { type: 'useCard', card } : null, 'Turn up to 4 Runes into Honor');
+  /** Tarik the Trickster can copy that effect without being a played Hero. */
+  const played = [...state.played, ...state.traders.filter((card) => !state.played.includes(card))];
+  const underNote = (card: CardId) => (state.under[card] ? `${state.under[card].length} under it` : null);
+  const hasEvents = state.sets.includes('storm-of-souls');
 
   let message: ComponentChildren = null;
   if (show && fateCard !== undefined) {
@@ -546,7 +605,7 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
           </header>
 
           <main>
-            <div class="supply">
+            <div class={hasEvents ? 'supply with-event' : 'supply'}>
               <section class="piles cards" aria-label="Always available">
                 {Object.entries(state.piles).map(([id, pile]) => {
                   const card = pile.at(-1);
@@ -572,14 +631,11 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
                   icon="runes"
                   label="Runes"
                   amount={state.runes}
-                  extra={
-                    <>
-                      {state.mechanaRunes > 0 && `+${state.mechanaRunes} for Mechana Constructs. `}
-                      {state.constructDiscount > 0 && `Next Construct costs ${state.constructDiscount} less.`}
-                    </>
-                  }
+                  extra={!hasEvents && turnNotes(state)}
                 />
                 <Resource icon="power" label="Power" amount={state.power} />
+                {hasEvents && <EventStrip state={state} />}
+                {hasEvents && <p class="notes">{turnNotes(state)}</p>}
               </section>
               <section class="decks" aria-label="Center Deck, opponent's cards and Void">
                 <span class="pile center-deck" data-place="centerDeck" title={setNames(session.sets)}>
@@ -619,19 +675,24 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
 
             <div class="lower">
               <div class="band">
-                <Strip name="constructs" label="Played Constructs" count={state.trophies.length + state.constructs.length}>
-                  {state.constructs.length + state.trophies.length === 0 && <p class="hint">Played Constructs</p>}
+                <Strip name="constructs" label="Played Constructs" count={state.constructs.length}>
+                  {state.constructs.length === 0 && <p class="hint">Played Constructs</p>}
                   {state.constructs.map((card) => (
-                    <Card key={card} instance={card} cropped card={definition(state, card)} {...inPlay(card)} />
-                  ))}
-                  {state.trophies.map((card) => (
-                    <Card key={card} instance={card} cropped card={definition(state, card)} badge="In front of you" {...behaviour(card, null, '')} />
+                    <Card key={card} instance={card} cropped card={definition(state, card)} badge={underNote(card)} {...inPlay(card)} />
                   ))}
                 </Strip>
-                <Strip name="played" label="Played Heroes" count={state.played.length}>
-                  {state.played.length === 0 && <p class="hint">Played Heroes</p>}
-                  {state.played.map((card) => (
-                    <Card key={card} instance={card} cropped card={definition(state, card)} {...behaviour(card, null, '')} />
+                {state.trophies.length > 0 && (
+                  <Strip name="trophies" label="Trophies" count={state.trophies.length}>
+                    {state.trophies.map((card) => {
+                      const { trophy } = definition(state, card);
+                      return <Card key={card} instance={card} cropped card={definition(state, card)} badge={trophy ? 'Trophy' : 'In front of you'} {...inFront(card)} />;
+                    })}
+                  </Strip>
+                )}
+                <Strip name="played" label="Played Heroes" count={played.length}>
+                  {played.length === 0 && <p class="hint">Played Heroes</p>}
+                  {played.map((card) => (
+                    <Card key={card} instance={card} cropped card={definition(state, card)} badge={canTrade(card) ? 'Runes to Honor' : null} {...onTable(card)} />
                   ))}
                 </Strip>
               </div>

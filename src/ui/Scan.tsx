@@ -16,7 +16,7 @@ const results = new Map<string, 'ready' | 'failed'>();
  */
 export function Scan({ card }: { card: CardDef }) {
   const imagesOn = useContext(ImagesOn);
-  const picture = usePicture(card.id);
+  const picture = usePicture(card);
   const [, redraw] = useState(0);
   const url = [picture, HAS_SCANS ? imageUrl(card) : null].find((source) => source && results.get(source) !== 'failed');
   if (!imagesOn || !url) return null;

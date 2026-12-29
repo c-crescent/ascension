@@ -10,13 +10,19 @@ const EXCEPTIONS: Readonly<Record<string, string>> = {
   // The site has no Fourth Edition Cultist, so this is the one from Eternal.
   cultist: 'ET/Cultist-ET.jpg',
 };
+/** The only Eternal card without a scan of its own. The Fourth Edition one says the same. */
+const NO_ETERNAL_SCAN = 'rocket-courier-x-99';
 
-/** Null if the site has no scan. It has almost none from Return of the Fallen. */
+/** Null if the site has no scan. It has almost none from Return of the Fallen, and none from Storm of Souls. */
 export function imageUrl(card: Pick<CardDef, 'id' | 'name' | 'set'>): string | null {
-  if (card.set !== 'fourth-edition') return null;
-  const path = EXCEPTIONS[card.id] ?? `10AE/${card.name.replaceAll(' ', '-')}-10AE.jpg`;
+  if (card.set !== 'fourth-edition' && card.set !== 'eternal') return null;
+  const code = card.set === 'eternal' && card.id !== NO_ETERNAL_SCAN ? 'ET' : '10AE';
+  const path = (code === '10AE' && EXCEPTIONS[card.id]) || `${code}/${card.name.replaceAll(' ', '-')}-${code}.jpg`;
   return IMAGE_BASE + path.split('/').map((part) => encodeURIComponent(part).replaceAll('%2C', ',')).join('/');
 }
+
+/** Names of a card's private picture, best first. Another set's picture of the same card will do. */
+export const pictureNames = ({ id, set }: Pick<CardDef, 'id' | 'set'>): readonly string[] => (set === 'eternal' ? [`${id}-eternal`, id] : [id]);
 
 /** Building with VITE_SCANS=off leaves the scans out for good, for a public site. */
 export const HAS_SCANS = import.meta.env?.VITE_SCANS !== 'off';
@@ -53,17 +59,21 @@ export interface Placement {
   height: number;
 }
 
+/** Height over width. Events are printed sideways. */
 const RATIO = 830 / 590;
+export const EVENT_RATIO = 700 / 978;
 const MAX_WIDTH = 350;
+const MAX_EVENT_WIDTH = 560;
 const GAP = 10;
 
 /** Finds the biggest place for the preview that does not cover the card. */
-export function placePreview(card: Box, screen: { width: number; height: number }): Placement {
+export function placePreview(card: Box, screen: { width: number; height: number }, isEvent = false): Placement {
+  const [ratio, maxWidth] = isEvent ? [EVENT_RATIO, MAX_EVENT_WIDTH] : [RATIO, MAX_WIDTH];
   const fit = (roomX: number, roomY: number) =>
-    Math.max(0, Math.min(MAX_WIDTH, roomX - 2 * GAP, (roomY - 2 * GAP) / RATIO));
+    Math.max(0, Math.min(maxWidth, roomX - 2 * GAP, (roomY - 2 * GAP) / ratio));
   const clamp = (value: number, size: number, limit: number) =>
     Math.max(GAP, Math.min(value, limit - GAP - size));
-  const heightFor = (width: number) => width * RATIO;
+  const heightFor = (width: number) => width * ratio;
   const { width: w, height: h } = screen;
 
   const beside = (room: number, left: (width: number) => number): Placement => {

@@ -310,7 +310,7 @@ const SPECIAL: Record<string, () => void> = {
 describe('special cards', () => {
   it('has a test for all 53 cards, and an effect for every card in the game', () => {
     const all = CARDS.map((card) => card.id).sort();
-    expect(Object.keys(EFFECTS).sort()).toEqual(ALL_CARDS.map((card) => card.id).sort());
+    expect(Object.keys(EFFECTS).sort()).toEqual([...new Set(ALL_CARDS.map((card) => card.id))].sort());
     expect([...SIMPLE.map((card) => card.id), ...Object.keys(SPECIAL)].sort()).toEqual(all);
   });
   it.each(Object.entries(SPECIAL))('%s', (_id, test) => test());
@@ -355,7 +355,8 @@ describe('free Construct effects', () => {
   it('leave only effects with a cost for the player to use', () => {
     const manual = Object.entries(EFFECTS).filter(([, effect]) => effect.abilities);
     expect(manual.map(([id]) => id).sort()).toEqual([
-      'black-hole', 'project-alpha', 'reclamax', 'serpentcall', 'tablet-of-times-dawn', 'yggdrasil-staff',
+      'autobuilder-5-0', 'black-hole', 'cog-maw', 'dream-machine', 'dreamers-glass', 'plasma-cannon', 'project-alpha', 'reclamax',
+      'serpentcall', 'tablet-of-times-dawn', 'treasures-of-the-study', 'yggdrasil-staff',
     ]);
   });
 });

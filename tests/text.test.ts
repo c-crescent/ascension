@@ -34,7 +34,7 @@ it('explains choices from Monsters and Rocket Courier', () => {
     'hedron-cannon',
   );
   expect(describePrompt(courier, courier.pending!)).toEqual({
-    text: 'Rocket Courier: put Hedron Cannon into your Hand?',
+    text: 'Rocket Courier X-99: put Hedron Cannon into your Hand?',
     skip: 'Leave it in the Discard Pile',
   });
 });

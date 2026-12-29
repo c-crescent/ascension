@@ -2,6 +2,9 @@ import { createContext } from 'preact';
 import type { Ref } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
 import { CARDS } from '../data/cards.generated.ts';
+import { setNames } from '../data/sets.ts';
+import type { CardDef } from '../data/types.ts';
+import { pictureNames } from './images.ts';
 import type { PictureStatus, PictureStore, Problem } from './pictureStore.ts';
 import { browserPictures } from './pictureStore.ts';
 
@@ -32,15 +35,25 @@ export function usePictureStatus(store: PictureStore | null): PictureStatus {
 }
 
 /** The private picture of a card, if this player has it. */
-export function usePicture(card: string): string | undefined {
+export function usePicture(card: CardDef): string | undefined {
   const store = useContext(PicturesContext);
-  const [url, setUrl] = useState(store?.url(card));
+  /** The best one there is. What is in the storage may only be known later, or change. */
+  const best = () => {
+    const names = pictureNames(card);
+    return names.find((name) => store?.has(name)) ?? names[0]!;
+  };
+  const [name, setName] = useState(best);
+  const [url, setUrl] = useState(store?.url(name));
   useEffect(() => {
     if (store === null) return;
-    setUrl(store.url(card));
-    store.want(card);
-    return store.subscribe(() => setUrl(store.url(card)));
+    const look = () => {
+      setName(best());
+      setUrl(store.url(best()));
+    };
+    look();
+    return store.subscribe(look);
   }, [store, card]);
+  useEffect(() => store?.want(name), [store, name]);
   return url;
 }
 
@@ -53,7 +66,7 @@ const PROBLEMS: Readonly<Record<Problem, string>> = {
 export function PicturesDialog({ dialog }: { dialog: Ref<HTMLDialogElement> }) {
   const store = useContext(PicturesContext);
   const { signedIn, total, busy, problem } = usePictureStatus(store);
-  const missing = signedIn && !busy && store && total > 0 ? CARDS.filter(({ id }) => !store.has(id)) : [];
+  const missing = signedIn && !busy && store && total > 0 ? CARDS.filter((card) => !pictureNames(card).some((name) => store.has(name))) : [];
   const signIn = async (form: HTMLFormElement) => {
     const data = new FormData(form);
     const worked = await store?.signIn(String(data.get('email')).trim(), String(data.get('password')));
@@ -79,7 +92,7 @@ export function PicturesDialog({ dialog }: { dialog: Ref<HTMLDialogElement> }) {
           {missing.length > 0 && (
             <details>
               <summary>{missing.length} cards have no private picture</summary>
-              <p class="hint">{missing.map(({ name }) => name).join(', ')}</p>
+              <p class="hint">{missing.map(({ name, set }) => (set === 'eternal' ? `${name} (${setNames([set])})` : name)).join(', ')}</p>
             </details>
           )}
           <div class="buttons">

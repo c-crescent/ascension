@@ -195,7 +195,7 @@ export function prepareMotion(
   countDelay = scaled(opponentAt);
 
   const find = (card: CardId) => root.querySelector<HTMLElement>(`[data-instance="${card}"]`);
-  const findPile = (name: Place) => root.querySelector(`[data-place="${name}"] .art`)?.getBoundingClientRect();
+  const findPile = (name: Place) => root.querySelector(`[data-place="${name}"] :is(.art, .event-art)`)?.getBoundingClientRect();
   const seen = new Map<CardId, { element: HTMLElement; box: Box }>();
   for (const { card } of moves) {
     const element = find(card) ?? root.querySelector<HTMLElement>(`[data-choice="${card}"]`);
@@ -295,7 +295,8 @@ export function prepareMotion(
         ], stage, start);
         return;
       }
-      const pile = findPile(to) ?? root.querySelector(`.piles [data-card="${after.cards[card]}"]`)?.getBoundingClientRect();
+      const owner = to === 'under' && Object.entries(after.under).find(([, cards]) => cards.includes(card))?.[0];
+      const pile = (owner && find(Number(owner))?.getBoundingClientRect()) || findPile(to) || root.querySelector(`.piles [data-card="${after.cards[card]}"]`)?.getBoundingClientRect();
       // A banished starting card leaves the game, so it shrinks away on the spot.
       const end = pile ? offset(pileBox(pile), source) : { x: 0, y: 0, scale: 0.2 };
       // The Void pulls cards in, turning.

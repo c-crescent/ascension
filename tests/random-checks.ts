@@ -41,7 +41,7 @@ export function playThousand(mode: OpponentMode, sets: readonly SetId[]): void {
   for (let seed = 0; seed < 1000; seed++) {
     let move = 0;
     // Some long games, so the most expensive cards turn up too.
-    const honorPool = sets.length > 1 && seed % 10 === 2 ? 200 : 50;
+    const honorPool = sets.length > 1 && seed % (sets.length > 2 ? 5 : 10) === 2 ? 200 : 50;
     const { state } = playRandomGame(seed, STYLES[seed % 3]!, (current, action) => {
       move++;
       const found = problem(current, honorPool);
