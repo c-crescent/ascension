@@ -191,6 +191,9 @@ dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--
 .event-face b { font-size: 17px; }
 /* Only the art of the sideways card: below its type, above its text, without the frame. */
 .event-face .scan { inset: auto; left: -3.2%; top: -85%; width: 106.4%; height: auto; }
+.event-strip { position: relative; }
+/* Half outside, so it never covers the name. */
+.event-strip .badge { top: -7px; right: -12px; bottom: auto; border: 1px solid var(--line); color: var(--ink); }
 .event-strip:hover .event-art { filter: brightness(1.15); }
 /* What motion.tsx shows for Events, in the layer above the table. */
 .event-shown, .event-glow, .event-burst, .event-light, .event-ring, .event-spark, .event-old { position: absolute; }
@@ -213,6 +216,7 @@ dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--
 .void { --tint: #a77be8; }
 .monster { --tint: #e0584a; }
 .event { --tint: #e08a3a; }
+.gem { --tint: #e36bd0; }
 
 .card { position: relative; flex: none; width: var(--card); aspect-ratio: 590 / 830; padding: 0; border: 0; border-radius: 8px; background: none; text-align: left; cursor: default; -webkit-touch-callout: none; user-select: none; touch-action: manipulation; }
 /* Card text, sized from the card's own width (cqw), so it fits at any size. */
@@ -286,6 +290,12 @@ dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--
 /* Constructs and played cards keep their size and scroll. The padding leaves room for a card's glow. */
 .strip { position: relative; flex: 0 1 auto; min-width: calc(var(--least) * (var(--crop) + 8px)); margin: -5px; }
 .trophies { margin-right: auto; }
+.gems { margin-right: auto; }
+.trophies:has(+ .gems) { margin-right: 0; }
+/* A Soul Gem is gone at the end of the turn, so it stands out. */
+.gems .card { box-shadow: 0 0 8px #e36bd0; }
+.gems .card.live { box-shadow: 0 0 0 2px var(--gold), 0 0 8px 2px #e36bd0; }
+.gems .badge { background: #6b1f60; }
 .played { min-width: max(180px, calc(var(--least) * (var(--crop) + 8px))); }
 .reel { display: flex; gap: 8px; padding: 8px; overflow-x: auto; scrollbar-width: none; }
 .played .reel > :first-child { margin-left: auto; }

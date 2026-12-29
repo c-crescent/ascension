@@ -2,14 +2,16 @@ import type { CardDef } from '../data/types.ts';
 import type { CardId, GameState } from '../engine/state.ts';
 import type { LogEntry } from '../engine/log.ts';
 import { describeLog } from '../engine/log.ts';
+import { MOVES_TO } from '../engine/moves.ts';
 import { definition } from '../engine/state.ts';
 import type { PendingChoice } from '../engine/steps.ts';
+import { WISHES } from '../engine/steps.ts';
 import { capital, opponentName } from '../names.ts';
 
 export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 export function typeLine(card: CardDef): string {
-  return [card.faction, card.trophy ? 'Trophy' : null, card.type].filter((part) => part !== null).map(capital).join(' ');
+  return [card.faction, card.trophy ? 'Trophy' : null, card.type].filter((part) => part !== null).join(' ').split(' ').map(capital).join(' ');
 }
 
 export interface Prompt {
@@ -34,6 +36,9 @@ function promptFor(state: GameState, { step, optional }: PendingChoice): Prompt 
         handOrDiscard: 'your Hand or Discard Pile',
         row: 'the Center Row',
       }[step.from];
+      if (step.orPlayed !== undefined) {
+        return { text: `You may banish ${definition(state, step.orPlayed).name} or a card from ${where} to gain a Soul Gem.`, skip };
+      }
       if (step.among) return { text: 'You may banish a card that was beside Ravenous Gorph.', skip };
       const extra = step.monsterHonor
         ? ` A Monster gives you ${step.monsterHonor} Honor.`
@@ -46,12 +51,13 @@ function promptFor(state: GameState, { step, optional }: PendingChoice): Prompt 
     }
     case 'discardToDraw':
       if (step.orEnlightened) return { text: 'Discard two cards, or only one if it is Enlightened.', skip };
+      if (step.gems) return { text: 'Discard a card to gain a Soul Gem.', skip };
       return { text: step.draw > 0 ? `Discard a card, then draw ${plural(step.draw, 'card')}.` : 'Discard a card.', skip };
     case 'takeFree': {
       const from = step.from === 'row' ? ' in the Center Row' : '';
       if (step.from === 'piles') {
         return step.only
-          ? { text: 'You may acquire a Mystic for free. It goes on top of your Deck.', skip }
+          ? { text: `${optional ? 'You may acquire' : 'Acquire'} a Mystic for free. It goes ${step.to === 'hand' ? 'into your Hand' : 'on top of your Deck'}.`, skip }
           : { text: 'Acquire a Mystic or Heavy Infantry for free. It goes into your Hand.', skip };
       }
       if (step.types.includes('monster') && step.types.length > 1) {
@@ -72,7 +78,7 @@ function promptFor(state: GameState, { step, optional }: PendingChoice): Prompt 
       const { name } = definition(state, step.card);
       const by = definition(state, step.by).name;
       return {
-        text: `${by}: put ${name} ${step.to === 'hand' ? 'into your Hand' : 'on top of your Deck'}?`,
+        text: `${by}: put ${name} ${MOVES_TO[step.to]}?`,
         skip: 'Leave it in the Discard Pile',
       };
     }
@@ -92,7 +98,7 @@ function promptFor(state: GameState, { step, optional }: PendingChoice): Prompt 
     case 'putUnder':
       return { text: "Put a card from your Hand under Dreamer's Glass, then draw a card.", skip };
     case 'returnPrime':
-      return { text: 'You may put P.R.I.M.E. from your Discard Pile into your Hand.', skip };
+      return { text: `You may put ${definition(state, step.card).name} from your Discard Pile into your Hand.`, skip };
     case 'takeRevealed':
       return { text: 'You may acquire or defeat one of the revealed cards for free. The others go to the Void.', skip };
     case 'trophyFromVoid':
@@ -103,10 +109,13 @@ function promptFor(state: GameState, { step, optional }: PendingChoice): Prompt 
       return { text: 'You may put a Construct from your Discard Pile into your Hand.', skip };
     case 'nameCard':
       return { text: `Name a card in your Deck. If the top card matches, you gain ${step.honor} Honor.`, skip };
+    case 'nameLifebound':
+      return { text: 'Name a Hero. It is also Lifebound this turn.', skip };
     case 'chooseOne': {
       const card = definition(state, step.card);
       if (step.about === 'move') return { text: `Where do you put ${card.name}?`, skip };
       if (step.about === 'spend') return { text: `${card.name}: how many Runes do you turn into Honor?`, skip };
+      if (step.about === 'wish') return { text: `${card.name}: use a Wish. You have ${state.wishes[step.card] ?? WISHES} left.`, skip };
       if (step.about === 'peek') return { text: `The top card of your Deck is ${card.name}.`, skip };
       return { text: chooseOneText(card), skip };
     }
@@ -123,7 +132,10 @@ function chooseOneText(card: CardDef): string {
   switch (card.id) {
     case 'dharthas-retreat':
       return "Dhartha's Retreat: you took no card this turn. Draw 2 more cards?";
+    case 'moment-of-clarity':
+      return 'Moment of Clarity: draw a card?';
     case 'askara-of-fate':
+    case 'gem-askara-of-fate':
       return 'You may draw a card.';
     default:
       return `${card.name}: choose one.`;

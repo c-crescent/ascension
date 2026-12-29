@@ -322,10 +322,10 @@ export function prepareMotion(
     };
 
     /** The old Event stays in its place until the new one lands on it. */
-    const pushOut = (event: CardId, box: Box, start: number) => {
+    const pushOut = (event: CardId, box: Box, start: number, to: Place) => {
       const old = eventBox(after, event, 'event-art event-old', box);
       if (oldFace) old.append(oldFace);
-      const target = findPile('void');
+      const target = findPile(to);
       const end = target ? offset(pileBox(target), box) : { x: 0, y: 0, scale: 0.2 };
       const { time } = TIMING.event;
       const options = { duration: scaled(time), delay: scaled(start), easing: 'linear', fill: 'both' as const };
@@ -367,7 +367,7 @@ export function prepareMotion(
       const { card, stage, from, to } = move;
       const start = starts[index]!;
       if (stage === 'event') {
-        if (stripBox) (to === 'event' ? showEvent : pushOut)(card, stripBox, start);
+        if (stripBox) (to === 'event' ? showEvent : pushOut)(card, stripBox, start, to);
         return;
       }
       const landsAt = start + TIMING[stage].time * 0.9;
@@ -395,7 +395,7 @@ export function prepareMotion(
         return;
       }
 
-      const isOnTable = to === 'hand' || to === 'played' || to === 'constructs' || to === 'trophies' || to === 'row';
+      const isOnTable = to === 'hand' || to === 'played' || to === 'constructs' || to === 'trophies' || to === 'gems' || to === 'row';
       if (isOnTable) {
         const element = find(card);
         if (!element) return; // The hand gives way to the result when the game ends.

@@ -1,5 +1,6 @@
+import { Fragment } from 'preact';
 import { useRef, useState } from 'preact/hooks';
-import { isPlayable, PACKAGES, packagesOf, setNames, setsOf, SUGGESTED_SETS } from '../data/sets.ts';
+import { canHaveEventPile, isPlayable, PACKAGES, packagesOf, setNames, setsOf, SUGGESTED_SETS } from '../data/sets.ts';
 import type { SetId } from '../data/types.ts';
 import type { OpponentMode } from '../engine/state.ts';
 import { HONOR_POOL, HONOR_POOLS } from '../engine/state.ts';
@@ -67,13 +68,15 @@ interface NewGameProps {
   /** The settings to suggest: the ones from the last game. */
   mode: OpponentMode;
   honorPool: number;
-  onStart: (seed: number, mode: OpponentMode, honorPool: number, sets: readonly SetId[]) => void;
+  eventPile: boolean;
+  onStart: (seed: number, mode: OpponentMode, honorPool: number, sets: readonly SetId[], eventPile: boolean) => void;
   onCancel?: () => void;
 }
 
-function NewGame({ mode, honorPool, onStart, onCancel }: NewGameProps) {
+function NewGame({ mode, honorPool, eventPile, onStart, onCancel }: NewGameProps) {
   const [pool, setPool] = useState(honorPool);
   const [sets, setSets] = useState(loadSets);
+  const [hasPile, setHasPile] = useState(eventPile);
   const [text, setText] = useState('');
   const [nemesis, setNemesis] = useState(mode !== 'samael');
   const [hard, setHard] = useState(mode === 'nemesis-hard');
@@ -91,6 +94,7 @@ function NewGame({ mode, honorPool, onStart, onCancel }: NewGameProps) {
           !nemesis ? 'samael' : hard ? 'nemesis-hard' : 'nemesis',
           pool,
           sets,
+          hasPile && canHaveEventPile(sets),
         );
       }}
     >
@@ -133,20 +137,31 @@ function NewGame({ mode, honorPool, onStart, onCancel }: NewGameProps) {
       <fieldset>
         <legend>Card sets</legend>
         {PACKAGES.map((one, index) => (
-          <label key={index} class="option">
-            <input
-              type="checkbox"
-              checked={packages.includes(one)}
-              onChange={(event) => {
-                const { checked } = event.currentTarget;
-                setSets(setsOf(PACKAGES.filter((other) => (other === one ? checked : packages.includes(other)))));
-              }}
-            />
-            <span>
-              <b>{setNames(one.sets)}</b>
-              <small>{PACKAGE_NOTES[index]}</small>
-            </span>
-          </label>
+          <Fragment key={index}>
+            <label class="option">
+              <input
+                type="checkbox"
+                checked={packages.includes(one)}
+                onChange={(event) => {
+                  const { checked } = event.currentTarget;
+                  setSets(setsOf(PACKAGES.filter((other) => (other === one ? checked : packages.includes(other)))));
+                }}
+              />
+              <span>
+                <b>{setNames(one.sets)}</b>
+                <small>{PACKAGE_NOTES[index]}</small>
+              </span>
+            </label>
+            {packages.includes(one) && canHaveEventPile(one.sets) && (
+              <label class="option hard">
+                <input type="checkbox" role="switch" checked={hasPile} onChange={(event) => setHasPile(event.currentTarget.checked)} />
+                <span>
+                  <b>Event pile</b>
+                  <small>The Events get a pile of their own. New Event cards in the Center Deck turn them up, one at a time.</small>
+                </span>
+              </label>
+            )}
+          </Fragment>
         ))}
         {packages.length === 0 && <small class="hint" role="status">Choose at least one.</small>}
       </fieldset>
@@ -202,9 +217,9 @@ export function App() {
     setSession(next);
     setSaveFailed(!save(next));
   };
-  const start = (seed: number, mode: OpponentMode, honorPool: number, sets: readonly SetId[]) => {
+  const start = (seed: number, mode: OpponentMode, honorPool: number, sets: readonly SetId[], eventPile: boolean) => {
     saveSets(sets);
-    update(startSession(seed, mode, honorPool, sets));
+    update(startSession(seed, mode, honorPool, sets, eventPile));
     setChoosingNew(false);
   };
 
@@ -217,6 +232,7 @@ export function App() {
           <NewGame
             mode={session?.mode ?? 'samael'}
             honorPool={session?.honorPool ?? HONOR_POOL}
+            eventPile={session?.eventPile ?? false}
             onStart={start}
             onCancel={session ? () => setChoosingNew(false) : undefined}
           />

@@ -6,6 +6,8 @@ export type Place =
   | 'deck' | 'hand' | 'played' | 'constructs' | 'discard' | 'trophies'
   | 'centerDeck' | 'row' | 'void' | 'always' | 'box'
   | 'opponentCards' | 'opponentDiscard'
+  /** Soul Gems the player can use, their pile, and the ones used up. The last two of the Events' own pile. */
+  | 'gems' | 'gemPile' | 'spentGems' | 'eventPile' | 'spentEvents'
   /** The current Event, and cards under Dreamer's Glass. */
   | 'event' | 'under';
 
@@ -39,6 +41,7 @@ export interface CardMove {
 
 const ZONES = [
   'deck', 'hand', 'played', 'constructs', 'discard', 'trophies', 'centerDeck', 'void', 'box', 'opponentCards', 'opponentDiscard',
+  'gems', 'gemPile', 'spentGems', 'spentEvents',
 ] as const;
 
 /** The place of every card. */
@@ -48,6 +51,7 @@ export function placesOf(state: GameState): Place[] {
   for (const pile of Object.values(state.piles)) for (const card of pile) places[card] = 'always';
   for (const card of state.row) if (card !== null) places[card] = 'row';
   for (const card of Object.values(state.under).flat()) places[card] = 'under';
+  for (const card of state.eventPile ?? []) places[card] = 'eventPile';
   if (state.event !== null) places[state.event] = 'event';
   return places;
 }
@@ -103,7 +107,7 @@ export function cardMoves(before: GameState, after: GameState, action: Action): 
         return add(logged(card, 'lose') ? 'lose' : 'discard', 'discard');
       case 'row':
       case 'event':
-        if (from !== 'centerDeck') add('recycle', 'centerDeck');
+        if (!['centerDeck', 'eventPile', 'spentEvents'].includes(from)) add('recycle', 'centerDeck');
         return add(to === 'row' ? 'refill' : 'event', to);
       case 'centerDeck':
         if (from === 'row' && logged(card, 'nemesisDiscard')) add('consume', 'opponentDiscard');
@@ -119,6 +123,16 @@ export function cardMoves(before: GameState, after: GameState, action: Action): 
         if (from === 'event' && after.event !== null) return add('event', 'void');
         if (logged(card, 'defeat', 'opponent')) return add('consume', 'void');
         return add(logged(card, 'defeat') ? 'defeat' : 'banish', 'void');
+      case 'gems':
+        if (from === 'spentGems') add('reshuffle', 'gemPile');
+        return add('draw', 'gems');
+      case 'gemPile':
+        if (from === 'gems') add('banish', 'spentGems');
+        return add('reshuffle', 'gemPile');
+      case 'eventPile':
+      case 'spentEvents':
+        return add(from !== 'event' ? 'reshuffle' : after.event === null ? 'banish' : 'event', to);
+      case 'spentGems':
       case 'always':
       case 'box':
         return add('banish', to);
