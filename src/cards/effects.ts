@@ -6,13 +6,19 @@ import type { Step } from '../engine/steps.ts';
 
 type StepMaker = (state: GameState, source: CardId) => Step[];
 
-/** A Construct effect the player can use once per turn. */
+/** A Construct effect that costs something, so the player decides. Once per turn. */
 export interface Ability {
   label: string;
   /** Runes to pay. Runes limited to Mechana Constructs cannot pay for this. */
   runes?: number;
-  available?: (state: GameState) => boolean;
   steps: StepMaker;
+}
+
+/** A free Construct effect. It happens by itself, as early in the turn as it can. */
+export interface EveryTurn {
+  gain: Gain;
+  /** How often it has been earned this turn, if not simply once. It may grow during the turn. */
+  times?: (state: GameState) => number;
 }
 
 /**
@@ -24,6 +30,7 @@ export interface Ability {
  */
 export interface CardEffect {
   steps?: StepMaker;
+  everyTurn?: readonly EveryTurn[];
   abilities?: readonly Ability[];
   unbanishable?: true;
 }
@@ -32,7 +39,7 @@ type Gain = Omit<Extract<Step, { do: 'gain' }>, 'do'>;
 
 const gain = (amounts: Gain): StepMaker => () => [{ do: 'gain', ...amounts }];
 const always = (...steps: Step[]): StepMaker => () => steps;
-const oncePerTurn = (label: string, amounts: Gain): Ability => ({ label, steps: gain(amounts) });
+const everyTurn = (amounts: Gain): CardEffect => ({ everyTurn: [{ gain: amounts }] });
 
 function playedLifebound(state: GameState, except?: CardId): boolean {
   return state.played.some(
@@ -75,7 +82,7 @@ export const EFFECTS: Readonly<Record<string, CardEffect>> = {
     ],
   },
   'temple-librarian': { steps: always({ do: 'discardToDraw', draw: 2 }) },
-  'the-all-seeing-eye': { abilities: [oncePerTurn('Draw a card', { draw: 1 })] },
+  'the-all-seeing-eye': everyTurn({ draw: 1 }),
   'two-fold-askara': { steps: (_state, source) => [{ do: 'copyHero', source }] },
 
   // Lifebound
@@ -93,16 +100,20 @@ export const EFFECTS: Readonly<Record<string, CardEffect>> = {
     ],
   },
   snapdragon: {
-    abilities: [
-      oncePerTurn('Gain 1 Rune', { runes: 1 }),
-      { ...oncePerTurn('Unite: gain 1 Honor', { honor: 1 }), available: (state) => playedLifebound(state) },
+    everyTurn: [
+      { gain: { runes: 1 } },
+      { gain: { honor: 1 }, times: (state) => (playedLifebound(state) ? 1 : 0) },
     ],
   },
   'wolf-shaman': { steps: gain({ runes: 1, draw: 1 }) },
   'yggdrasil-staff': {
+    everyTurn: [{ gain: { power: 1 } }],
     abilities: [
-      oncePerTurn('Gain 1 Power', { power: 1 }),
-      { ...oncePerTurn('Spend 4 Runes to gain 3 Honor', { honor: 3 }), runes: 4 },
+      {
+        label: 'Spend 4 Runes to gain 3 Honor',
+        runes: 4,
+        steps: gain({ honor: 3 }),
+      },
     ],
   },
 
@@ -112,12 +123,11 @@ export const EFFECTS: Readonly<Record<string, CardEffect>> = {
   },
   'burrower-mark-ii': {},
   'hedron-cannon': {
-    abilities: [
+    // Constructs played later in the turn add their Power then, so nothing is lost by not waiting.
+    everyTurn: [
       {
-        label: 'Gain 1 Power for each Mechana Construct you control',
-        steps: (state) => [
-          { do: 'gain', power: state.constructs.filter((card) => isMechanaConstruct(state, card)).length },
-        ],
+        gain: { power: 1 },
+        times: (state) => state.constructs.filter((card) => isMechanaConstruct(state, card)).length,
       },
     ],
   },
@@ -128,12 +138,8 @@ export const EFFECTS: Readonly<Record<string, CardEffect>> = {
   'mechana-initiate': { steps: gain({ runes: 1, power: 1 }) },
   'reactor-monk': { steps: always({ do: 'gain', runes: 2 }, { do: 'discount', runes: 1 }) },
   'rocket-courier-x-99': {},
-  'the-grand-design': {
-    abilities: [oncePerTurn('Gain 2 Runes for Mechana Constructs', { mechanaRunes: 2 })],
-  },
-  'watchmakers-altar': {
-    abilities: [oncePerTurn('Gain 1 Rune for Mechana Constructs', { mechanaRunes: 1 })],
-  },
+  'the-grand-design': everyTurn({ mechanaRunes: 2 }),
+  'watchmakers-altar': everyTurn({ mechanaRunes: 1 }),
 
   // Void
   'arbiter-of-the-precipice': {
@@ -141,16 +147,16 @@ export const EFFECTS: Readonly<Record<string, CardEffect>> = {
   },
   'demon-slayer': { steps: gain({ power: 3 }) },
   'emri-one-with-the-void': { steps: gain({ power: 4 }) },
-  muramasa: { abilities: [oncePerTurn('Gain 3 Power', { power: 3 })] },
+  muramasa: everyTurn({ power: 3 }),
   'shade-of-the-black-watch': {
     steps: always({ do: 'gain', power: 2 }, { do: 'banish', from: 'handOrDiscard', optional: true }),
   },
-  'shadow-star': { abilities: [oncePerTurn('Gain 1 Power', { power: 1 })] },
+  'shadow-star': everyTurn({ power: 1 }),
   'spike-vixen': { steps: gain({ power: 1, draw: 1 }) },
   'void-initiate': {
     steps: always({ do: 'gain', runes: 1 }, { do: 'banish', from: 'handOrDiscard', optional: true }),
   },
-  voidthirster: { abilities: [oncePerTurn('Gain 1 Power', { power: 1 })] },
+  voidthirster: everyTurn({ power: 1 }),
 
   // Monsters
   'avatar-of-the-fallen': {

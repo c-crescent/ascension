@@ -66,7 +66,7 @@ describe('play all', () => {
     const start = from(arrange({ row: [], hand: ['militia', 'spike-vixen', 'shadow-star'], deck: ['mystic'] }));
     const session = playAll(start);
     expect(current(session).hand).toEqual([]);
-    expect(current(session)).toMatchObject({ power: 2, runes: 2 });
+    expect(current(session)).toMatchObject({ power: 3, runes: 2 });
     expect(session.actions).toHaveLength(4);
   });
 

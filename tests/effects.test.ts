@@ -49,7 +49,6 @@ describe('simple cards match their printed text', () => {
       after = act(arrange({ row: id === 'cultist' ? [] : [id], power, deck: FILLER }), 'defeat', id);
     } else {
       after = play(id);
-      if (card.type === 'construct') after = act(after, 'useConstruct', id);
     }
     const expected = HONOR_ONLY_IN_SOLO.includes(id)
       ? { runes: 0, power: 0, honor: card.rewardHonor, draw: 0 }
@@ -84,7 +83,7 @@ const SPECIAL: Record<string, () => void> = {
   },
   'avatar-golem'() {
     const constructs = ['shadow-star', 'muramasa', 'snapdragon', 'hedron-cannon'];
-    expect(summary(play('avatar-golem', { constructs }))).toMatchObject({ power: 2, honor: 3 });
+    expect(summary(play('avatar-golem', { constructs }))).toMatchObject({ power: 2 + 1 + 3 + 1, honor: 3 });
     expect(summary(play('avatar-golem'))).toMatchObject({ power: 2, honor: 0 });
   },
   'avatar-of-the-fallen'() {
@@ -126,13 +125,17 @@ const SPECIAL: Record<string, () => void> = {
     expect(after.piles.mystic).toHaveLength(asked.piles.mystic!.length - 1);
   },
   'hedron-cannon'() {
-    const state = play('hedron-cannon', { constructs: ['watchmakers-altar', 'shadow-star'] });
-    expect(act(state, 'useConstruct', 'hedron-cannon').power).toBe(2);
+    const start = { constructs: ['watchmakers-altar'], hand: ['rocket-courier-x-99', 'muramasa'] };
+    let state = play('hedron-cannon', start);
+    expect(state.power).toBe(2);
+    state = act(state, 'playCard', 'rocket-courier-x-99');
+    expect(state.power).toBe(3); // Adds only the new one.
+    expect(act(state, 'playCard', 'muramasa').power).toBe(6); // Not Mechana: only its own 3.
   },
   'hedron-link-device'() {
     // Counts: Cannon sees all three.
-    const cannon = arrange({ constructs: ['hedron-link-device', 'hedron-cannon', 'shadow-star'] });
-    expect(act(cannon, 'useConstruct', 'hedron-cannon').power).toBe(3);
+    const linkedCannon = play('hedron-cannon', { constructs: ['hedron-link-device', 'shadow-star'] });
+    expect(linkedCannon.power).toBe(3 + 1);
     // Triggers: Burrower draws for a Void Construct.
     const burrower = { constructs: ['hedron-link-device', 'burrower-mark-ii'], hand: ['shadow-star'] };
     expect(act(arrange({ ...burrower, deck: FILLER }), 'playCard', 'shadow-star').hand).toHaveLength(1);
@@ -144,8 +147,8 @@ const SPECIAL: Record<string, () => void> = {
     expect(() => act(linked, 'acquire', 'demon-slayer')).toThrow(/not enough Runes/);
   },
   'kor-the-ferromancer'() {
-    expect(summary(play('kor-the-ferromancer', { constructs: ['muramasa'] }))).toMatchObject({ power: 2, draw: 0 });
-    const two = ['muramasa', 'shadow-star'];
+    expect(summary(play('kor-the-ferromancer', { constructs: ['burrower-mark-ii'] }))).toMatchObject({ power: 2, draw: 0 });
+    const two = ['burrower-mark-ii', 'rocket-courier-x-99'];
     expect(summary(play('kor-the-ferromancer', { constructs: two }))).toMatchObject({ power: 2, draw: 1 });
   },
   mephit() {
@@ -223,12 +226,13 @@ const SPECIAL: Record<string, () => void> = {
     expect(choose(asked, null).discard).toHaveLength(1);
   },
   snapdragon() {
-    const state = play('snapdragon', { hand: ['wolf-shaman'] });
-    expect(act(state, 'useConstruct', 'snapdragon', 0).runes).toBe(1);
-    expect(() => act(state, 'useConstruct', 'snapdragon', 1)).toThrow(/condition is not met/);
-    const united = act(act(state, 'playCard', 'wolf-shaman'), 'useConstruct', 'snapdragon', 1);
-    expect(united.honorTokens.player).toBe(1);
-    expect(() => act(united, 'useConstruct', 'snapdragon', 1)).toThrow(/already used/);
+    const state = play('snapdragon', { hand: ['wolf-shaman', 'landtalker'] });
+    expect([state.runes, state.honorTokens.player]).toEqual([1, 0]);
+    const united = act(state, 'playCard', 'wolf-shaman');
+    expect([united.runes, united.honorTokens.player]).toEqual([2, 1]);
+    expect(act(united, 'playCard', 'landtalker').honorTokens.player).toBe(1); // Once per turn.
+    // A Lifebound Hero played earlier counts too.
+    expect(play('snapdragon', { played: ['wolf-shaman'] }).honorTokens.player).toBe(1);
   },
   'tablet-of-times-dawn'() {
     const start = arrange({ constructs: ['tablet-of-times-dawn'], row: ROW, deck: Array(10).fill('mystic') });
@@ -250,13 +254,13 @@ const SPECIAL: Record<string, () => void> = {
     expect(play('temple-librarian').hand).toEqual([]); // Nothing to discard, so no cards.
   },
   'the-all-seeing-eye'() {
-    const state = act(play('the-all-seeing-eye'), 'useConstruct', 'the-all-seeing-eye');
+    const state = play('the-all-seeing-eye');
     expect(summary(state)).toEqual({ runes: 0, power: 0, honor: 0, draw: 1 });
   },
   'the-grand-design'() {
-    const state = act(play('the-grand-design'), 'useConstruct', 'the-grand-design');
+    const state = play('the-grand-design');
     expect([state.runes, state.mechanaRunes]).toEqual([0, 2]);
-    expect(endTurn(state).mechanaRunes).toBe(0);
+    expect(endTurn(state).mechanaRunes).toBe(2); // Lost, then gained again: they do not add up.
   },
   'two-fold-askara'() {
     const asked = play('two-fold-askara', { played: ['demon-slayer', 'master-dhartha'] });
@@ -276,8 +280,8 @@ const SPECIAL: Record<string, () => void> = {
   },
   voidthirster() {
     let state = arrange({ constructs: ['voidthirster'], row: ['tormented-soul', 'tormented-soul'], power: 8 });
-    expect(act(state, 'useConstruct', 'voidthirster').power).toBe(9);
     state = act(state, 'defeat', 'cultist');
+    expect(state.power).toBe(8 - 2 + 1);
     expect(state.honorTokens.player).toBe(1); // The Cultist is not in the center row.
     state = act(state, 'defeat', 'tormented-soul');
     expect(state.honorTokens.player).toBe(1 + 2 + 1);
@@ -285,17 +289,18 @@ const SPECIAL: Record<string, () => void> = {
     expect(state.honorTokens.player).toBe(4 + 2); // First one only.
   },
   'watchmakers-altar'() {
-    let state = act(play('watchmakers-altar', { row: ['burrower-mark-ii'], runes: 3 }), 'useConstruct', 'watchmakers-altar');
+    let state = play('watchmakers-altar', { row: ['burrower-mark-ii'], runes: 3 });
     state = act(state, 'acquire', 'burrower-mark-ii');
     expect([state.runes, state.mechanaRunes]).toEqual([1, 0]); // Limited Rune spent first.
   },
   'yggdrasil-staff'() {
     const state = play('yggdrasil-staff', { runes: 5 });
-    expect(act(state, 'useConstruct', 'yggdrasil-staff', 0).power).toBe(1);
-    const spent = act(state, 'useConstruct', 'yggdrasil-staff', 1);
-    expect([spent.runes, spent.honorTokens.player]).toEqual([1, 3]);
+    expect(state.power).toBe(1);
+    const spent = act(state, 'useConstruct', 'yggdrasil-staff');
+    expect([spent.runes, spent.honorTokens.player, spent.power]).toEqual([1, 3, 1]);
+    expect(() => act({ ...spent, runes: 4 }, 'useConstruct', 'yggdrasil-staff')).toThrow(/already used/);
     const limited = arrange({ constructs: ['yggdrasil-staff'], runes: 3, mechanaRunes: 5 });
-    expect(() => act(limited, 'useConstruct', 'yggdrasil-staff', 1)).toThrow(/not enough Runes/);
+    expect(() => act(limited, 'useConstruct', 'yggdrasil-staff')).toThrow(/not enough Runes/);
   },
 };
 
@@ -306,6 +311,48 @@ describe('special cards', () => {
     expect([...SIMPLE.map((card) => card.id), ...Object.keys(SPECIAL)].sort()).toEqual(all);
   });
   it.each(Object.entries(SPECIAL))('%s', (_id, test) => test());
+});
+
+describe('free Construct effects', () => {
+  const deck = Array<string>(12).fill('mystic');
+
+  it('happen at the start of every turn', () => {
+    let state = arrange({ constructs: ['muramasa', 'the-all-seeing-eye'], row: ROW, deck });
+    for (let turn = 0; turn < 2; turn++) {
+      state = endTurn(state);
+      expect([state.power, state.hand.length]).toEqual([3, 6]);
+    }
+  });
+
+  it('happen on an extra turn', () => {
+    const start = arrange({ constructs: ['muramasa', 'tablet-of-times-dawn'], row: ROW, deck });
+    expect(endTurn(act(start, 'useConstruct', 'tablet-of-times-dawn')).power).toBe(3);
+  });
+
+  it('wait until the card being played is finished', () => {
+    const asked = play('void-initiate', { constructs: ['muramasa'], hand: ['militia'] });
+    expect([asked.pending !== null, asked.power]).toEqual([true, 0]);
+    expect(choose(asked, null).power).toBe(3);
+  });
+
+  it('are lost if the Nemesis takes the Constructs first', () => {
+    // The two rightmost go, the row refills, and the newest card is a Construct.
+    const start = arrange({
+      mode: 'nemesis', constructs: ['shadow-star'], row: ROW, deck, centerDeck: ['the-all-seeing-eye', 'muramasa'],
+    });
+    const after = endTurn(start);
+    expect([after.constructs, after.power]).toEqual([[], 0]);
+  });
+
+  it('stop when the game is over', () => {
+    const over = endTurn(arrange({ constructs: ['muramasa'], honorPool: 0, row: ROW, deck }));
+    expect([over.result !== null, over.power]).toEqual([true, 0]);
+  });
+
+  it('leave only effects with a cost for the player to use', () => {
+    const manual = Object.entries(EFFECTS).filter(([, effect]) => effect.abilities);
+    expect(manual.map(([id]) => id).sort()).toEqual(['tablet-of-times-dawn', 'yggdrasil-staff']);
+  });
 });
 
 describe('rulings and combinations', () => {

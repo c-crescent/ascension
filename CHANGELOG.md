@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- New full-width table layout: whole cards, large resource counts, and piles you click to open
+- Card text shows only when the scan is missing or turned off
+- Cards you can use have a gold border, without a reason on the others
+- Free Construct effects happen by themselves. A Construct with a paid effect gets a gold border;
+  click it to use it
+- Games saved in 0.1 cannot be continued, because of the Construct change
+- Made for wide screens. Upright phones are no longer supported; turn the phone sideways
+
 ## 0.1.0 (2026-12-29)
 
 The first playable version: a solo browser game with the full Fourth Edition card set.

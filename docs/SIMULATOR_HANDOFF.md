@@ -141,7 +141,7 @@ cards are Constructs, so expect the player to lose all their Constructs on about
 turn in five. That is how the variant works, not a bug.
 
 For a rough idea of difficulty, the automatic player from `scripts/random-player.ts` ("saver")
-won 14.7% of 3,000 games against Samael, 23.3% against Nemesis and 20.0% in hard mode. It plays
+won 15.2% of 3,000 games against Samael, 22.8% against Nemesis and 19.1% in hard mode. It plays
 badly and does not protect its Constructs, so this says little about a skilled player.
 
 ## Card pool
@@ -216,18 +216,25 @@ More defaults where the rulebook is silent:
 How the engine handles effects:
 - An effect is a list of steps (`src/engine/steps.ts`). When a step needs a choice,
   `state.pending` holds the options and `choose` is the only legal action.
-- Bonuses that react to something are automatic. "Once per turn" gains are used by the player
-  with `useConstruct`; a card can have more than one.
+- Bonuses that react to something are automatic, and so are free "once per turn" gains. The player
+  uses paid effects with `useConstruct`.
 
 How the interface works (`src/ui/`, Preact):
 - `src/session.ts` keeps every position, so undo is unlimited, back to the start of
   the game (decided by the project owner). Saves in the browser hold only the seed and moves,
   and loading replays them. A rules change can make an old save unloadable; the page says so.
 - The interface asks the engine what is legal and never decides rules itself.
-- `src/ui/images.ts` builds every image link. Scans show in the center row and hand; other
-  places use text. A large preview opens on hover, keyboard focus, or press and hold.
+- `src/ui/images.ts` builds every image link. Every card on the table shows its
+  scan, cropped to the top in small places. A large preview opens on hover, keyboard focus, or press and hold.
 - Each card's text sits under its scan, so a missing scan needs no special handling. The browser
   test checks that every card's text fits there.
+
+Construct effects (decided by the project owner):
+- Free effects happen by themselves (`everyTurn` in `effects.ts`): at the start of the turn, when
+  the Construct is played, or once their condition is met. They wait for the current effect.
+- Hedron Cannon also gives 1 Power for each Mechana Construct that enters play later in the turn.
+- Only effects with a cost (`abilities`) are used by hand: Yggdrasil Staff's Honor and Tablet of
+  Time's Dawn.
 
 ## Build order
 

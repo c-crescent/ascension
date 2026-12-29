@@ -9,6 +9,7 @@ import type { Browser, Page } from 'playwright-core';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 import { CARDS } from '../src/data/cards.generated.ts';
+import { legalActions } from '../src/engine/game.ts';
 import { score } from '../src/engine/score.ts';
 import type { OpponentMode } from '../src/engine/state.ts';
 import type { Session } from '../src/session.ts';
@@ -41,14 +42,32 @@ async function check(page: Page): Promise<void> {
   const shown = async (selector: string) => Number(await page.locator(selector).first().innerText());
   assert.equal(await shown('[data-total=player]'), score(state, 'player'));
   assert.equal(await shown('[data-total=opponent]'), score(state, 'opponent'));
-  assert.equal(await shown('[data-pool]'), state.honorPool);
-  assert.equal(await page.locator('.hand .card').count(), state.hand.length);
+  assert.equal(await shown('[data-resource="Honor Pool"]'), state.honorPool);
+  assert.equal(await shown('[data-resource=Runes]'), state.runes);
+  assert.equal(await shown('[data-resource=Power]'), state.power);
+  assert.equal(await page.locator('.hand .card').count(), state.result ? 0 : state.hand.length);
+  // Every whole card keeps the shape of a scan (590 x 830).
+  const shapes = await page.locator('.row .card:not(.empty), .hand .card').evaluateAll((cards) =>
+    cards.map((card) => card.clientHeight / card.clientWidth),
+  );
+  for (const shape of shapes) assert(Math.abs(shape - 830 / 590) < 0.02, `a card is misshapen: ${shape}`);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   assert(overflow <= 0, `the page is ${overflow}px too wide`);
+  await fits(page);
+}
+
+/** The whole table is visible without scrolling, except on a phone. */
+async function fits(page: Page): Promise<void> {
+  const hidden = await page.evaluate(() =>
+    innerHeight >= 650 ? document.documentElement.scrollHeight - innerHeight : 0,
+  );
+  if (hidden > 0) await shoot(page, 'does-not-fit');
+  assert(hidden <= 0, `${hidden}px of the table is hidden`);
 }
 
 async function open(browser: Browser, url: string, seed: number, width: number, height: number, images: Images = 'working', mode: OpponentMode = 'samael') {
-  const page = await browser.newPage({ viewport: { width, height } });
+  const phone = height < 500;
+  const page = await browser.newPage({ viewport: { width, height }, isMobile: phone, hasTouch: phone });
   const problems: string[] = [];
   // Everything outside the test server is answered here, so nothing reaches the internet.
   await page.route(
@@ -74,7 +93,7 @@ async function open(browser: Browser, url: string, seed: number, width: number, 
   await page.getByLabel('Seed').fill(String(seed));
   if (mode !== 'samael') await page.getByLabel('Nemesis').check();
   if (mode === 'nemesis-hard') await page.getByLabel('Hard mode').check();
-  if (mode !== 'samael' && width > 1000) await shoot(page, 'new-game');
+  if (mode !== 'samael' && height > 500) await shoot(page, 'new-game');
   await page.getByRole('button', { name: 'Start game' }).click();
   assert.equal((await saved(page)).mode, mode);
   return { page, problems };
@@ -84,18 +103,15 @@ async function open(browser: Browser, url: string, seed: number, width: number, 
 async function playByMouse(browser: Browser, url: string, name: string, seed: number, width: number, height: number, images: Images, mode?: OpponentMode) {
   const { page, problems } = await open(browser, url, seed, width, height, images, mode);
   await shoot(page, `${name}-start`);
-  if (width > 1000) {
-    const hidden = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
-    assert(hidden <= 0, `the opening screen fits a laptop, but ${hidden}px is hidden`);
-  }
   let choices = 0;
   for (let step = 0; !(await isOver(page)); step++) {
     assert(step < MAX_STEPS, 'the game ends');
+    await fits(page);
     if (await page.locator('.banner').isVisible()) {
       if (choices++ === 0) await shoot(page, `${name}-choice`);
       await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
       const top = (await page.locator('.banner').boundingBox())!.y;
-      assert(top >= 0 && top < height, 'the prompt stays on screen when scrolling');
+      assert(top >= 0 && top < (await page.evaluate(() => innerHeight)), 'the prompt stays on screen when scrolling');
       const options = page.locator('.card.live');
       const skip = page.locator('[data-skip]');
       if ((await skip.isVisible()) && choices % 3 === 0) await skip.click();
@@ -103,11 +119,11 @@ async function playByMouse(browser: Browser, url: string, name: string, seed: nu
     } else if (await page.locator('[data-play-all]').isEnabled()) {
       if (step % 2) await page.locator('.hand .card.live').first().click();
       else await page.locator('[data-play-all]').click();
-    } else if (await page.locator('.ability.live').count()) {
-      await page.locator('.ability.live').first().click();
-    } else if (await page.locator('.center .card.live').count()) {
-      const cards = page.locator('.center .card.live');
-      const costs = await cards.locator('.cost').allInnerTexts();
+    } else if (await page.locator('.constructs .card.live').count()) {
+      await page.locator('.constructs .card.live').first().click();
+    } else if (await page.locator('.supply .card.live, .row .card.live').count()) {
+      const cards = page.locator('.supply .card.live, .row .card.live');
+      const costs = await cards.locator('.cost').allTextContents();
       const amounts = costs.map((cost) => parseInt(cost, 10));
       await cards.nth(amounts.indexOf(Math.max(...amounts))).click();
     } else {
@@ -200,7 +216,7 @@ async function cardImages(browser: Browser, url: string) {
   const { page } = working;
   const row = page.locator('.row .card');
   const preview = page.locator('.preview');
-  await page.waitForFunction(() => document.querySelectorAll('.with-scan .scan.ready').length === 11);
+  await page.waitForFunction(() => document.querySelectorAll('.card .scan.ready').length === 14);
   await blocked.page.waitForFunction(() => document.querySelectorAll('.scan').length === 0);
 
   // Cards take the same space with and without their scan, so nothing jumps.
@@ -208,9 +224,9 @@ async function cardImages(browser: Browser, url: string) {
     target.locator('.card').evaluateAll((cards) => cards.map((card) => JSON.stringify(card.getBoundingClientRect())));
   assert.deepEqual(await boxes(page), await boxes(blocked.page));
   // Without scans, the text of every card must fit in the space kept for its picture.
-  for (const [width, height] of [[1366, 768], [1600, 1000], [390, 844]] as const) {
+  for (const [width, height] of [[1366, 768], [1600, 1000], [1180, 545]] as const) {
     await blocked.page.setViewportSize({ width, height });
-    const tooLong = await blocked.page.locator('.with-scan .face').first().evaluate((face, cards) => {
+    const tooLong = await blocked.page.locator('.hand .face').first().evaluate((face, cards) => {
       const original = face.innerHTML;
       const [kind, text] = [face.querySelector('.kind')!, face.querySelector('.text')!];
       const found = cards.filter((card) => {
@@ -230,7 +246,7 @@ async function cardImages(browser: Browser, url: string) {
   const first = current(await saved(page)).row[0]!;
   const id = current(await saved(page)).cards[first]!;
   const { text } = CARDS.find((card) => card.id === id)!;
-  assert((await row.first().innerText()).includes(text));
+  assert((await row.first().textContent())!.includes(text));
 
   const previewIsClear = async (card: typeof row) => {
     await page.locator(`[data-preview=${await card.getAttribute('data-card')}]`).waitFor();
@@ -266,14 +282,14 @@ async function cardImages(browser: Browser, url: string) {
   await page.getByLabel('Card images').click();
   assert.equal(await page.locator('.scan').count(), 0);
   await row.first().hover();
-  await page.waitForTimeout(300);
-  assert.equal(await preview.count(), 0);
+  await preview.waitFor();
+  assert((await preview.innerText()).includes(text), 'the preview shows the text');
   await page.reload();
   assert.equal(await page.getByLabel('Card images').isChecked(), false);
   assert.equal(await page.locator('.scan').count(), 0);
 
   // Press and hold on a phone shows the preview without playing the card. A tap plays it.
-  const phone = await open(browser, url, 21, 390, 844);
+  const phone = await open(browser, url, 21, 844, 390);
   const card = phone.page.locator('.hand .card').first();
   await card.scrollIntoViewIfNeeded();
   await phone.page.mouse.move(1, 1); // A phone has no pointer resting on another card.
@@ -302,19 +318,71 @@ async function cardImages(browser: Browser, url: string) {
   return 'card images: scans, fallback, switch, and preview by mouse, keyboard and long press';
 }
 
-/** Finds a real game where the Nemesis needs a tie broken, loads it, and answers. */
-async function nemesisTie(browser: Browser, url: string) {
-  const findTie = (): Session => {
-    for (let seed = 0; seed < 500; seed++) {
-      let session = startSession(seed, 'nemesis');
-      for (const action of playRandomGame(seed, 'saver', undefined, 'nemesis').actions) {
-        session = perform(session, action);
-        if (current(session).pending?.step.do === 'breakTie') return session;
-      }
+/** The first position in an automatic game that passes the test. */
+function findPosition(mode: OpponentMode, matches: (session: Session) => boolean): Session {
+  for (let seed = 0; seed < 500; seed++) {
+    let session = startSession(seed, mode);
+    for (const action of playRandomGame(seed, 'saver', undefined, mode).actions) {
+      session = perform(session, action);
+      if (matches(session)) return session;
     }
-    throw new Error('No game with a tie found');
-  };
-  const session = findTie();
+  }
+  throw new Error('No such position found');
+}
+
+/** Choosing from the discard pile opens it as a row of cards that can all be reached. */
+async function discardChoice(browser: Browser, url: string) {
+  const session = findPosition('samael', (session) => {
+    const { pending, discard, hand } = current(session);
+    return pending !== null && hand.length > 0 && pending.options.filter((card) => discard.includes(card)).length >= 5;
+  });
+  for (const [width, height] of [[1366, 768], [844, 390]] as const) {
+    const { page, problems } = await open(browser, url, 1, width, height);
+    await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(session));
+    await page.reload();
+    await page.locator('.from-discard').waitFor();
+    await fits(page);
+    await shoot(page, `discard-choice-${width}`);
+    const { pending } = current(session);
+    assert.equal(await page.locator('.card.live').count(), pending!.options.length);
+    await page.locator('.from-discard .card').last().click();
+    const action = (await saved(page)).actions.at(-1)!;
+    assert(action.type === 'choose' && current(session).discard.includes(action.card!));
+    assert.deepEqual(problems, []);
+    await page.close();
+  }
+  return 'discard pile: shown and chosen from, on a laptop and a phone';
+}
+
+/** A Construct with a paid effect is highlighted only when it can be used, and clicked to use it. */
+async function paidConstruct(browser: Browser, url: string) {
+  const usable = (session: Session) =>
+    legalActions(current(session)).filter((action) => action.type === 'useConstruct').length;
+  for (const id of ['yggdrasil-staff', 'tablet-of-times-dawn']) {
+    const session = findPosition('samael', (session) => {
+      const { constructs, cards } = current(session);
+      return usable(session) === 1 && constructs.length >= 2 && constructs.some((card) => cards[card] === id);
+    });
+    const { page, problems } = await open(browser, url, 1, 1366, 768);
+    await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(session));
+    await page.reload();
+    const live = page.locator('.constructs .card.live');
+    assert.equal(await live.count(), 1);
+    assert.equal(await live.getAttribute('data-card'), id);
+    await shoot(page, `paid-${id}`);
+    await live.click();
+    const after = await saved(page);
+    assert.equal(after.actions.at(-1)!.type, 'useConstruct');
+    assert.equal(await live.count(), usable(after));
+    assert.deepEqual(problems, []);
+    await page.close();
+  }
+  return 'paid Constructs: highlighted, and clicked to use';
+}
+
+/** Loads a real game where the Nemesis needs a tie broken, and answers. */
+async function nemesisTie(browser: Browser, url: string) {
+  const session = findPosition('nemesis', (session) => current(session).pending?.step.do === 'breakTie');
   const { page, problems } = await open(browser, url, 1, 1366, 768, 'working', 'nemesis');
   await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(session));
   await page.reload();
@@ -335,23 +403,63 @@ async function nemesisTie(browser: Browser, url: string) {
   return 'nemesis tie: asked, answered and undone';
 }
 
+/** A real position with many Constructs, made busier still, at several sizes. */
+async function crowded(browser: Browser, url: string) {
+  const session = findPosition('samael', (session) => {
+    const { constructs, pending, played } = current(session);
+    return constructs.length >= 8 && pending === null && played.length >= 2;
+  });
+  const { page, problems } = await open(browser, url, 1, 1366, 768);
+  await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(session));
+  await page.reload();
+  await check(page);
+  await page.evaluate(() => {
+    const hand = document.querySelector('.hand')!;
+    while (hand.children.length < 8) hand.append(hand.children[0]!.cloneNode(true));
+  });
+  for (const [width, height] of [[1366, 768], [1280, 720], [1366, 650], [1920, 950], [2560, 1300]] as const) {
+    await page.setViewportSize({ width, height });
+    await fits(page);
+    const outside = await page.evaluate(() =>
+      [...document.querySelectorAll('.card, .actions button')].filter((element) => {
+        const box = element.getBoundingClientRect();
+        return box.left < 0 || box.right > innerWidth || box.top < 0 || box.bottom > innerHeight;
+      }).length,
+    );
+    assert.equal(outside, 0, `everything is on screen at ${width} x ${height}`);
+    await shoot(page, `crowded-${width}x${height}`);
+  }
+  assert.deepEqual(problems, []);
+  await page.close();
+  return 'crowded table: fits at five sizes';
+}
+
 const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
 const browser = await chromium.launch();
 try {
   const url = server.resolvedUrls!.local[0]!;
-  const results = await Promise.all([
+  const results = await Promise.allSettled([
     playByMouse(browser, url, 'laptop', 11, 1366, 768, 'working'),
-    playByMouse(browser, url, 'laptop-no-images', 14, 1366, 768, 'off'),
-    playByMouse(browser, url, 'phone', 12, 390, 844, 'blocked'),
+    playByMouse(browser, url, 'laptop-no-images', 17, 1366, 768, 'off'),
+    playByMouse(browser, url, 'phone', 12, 844, 390, 'blocked'),
     playByMouse(browser, url, 'nemesis', 15, 1366, 768, 'working', 'nemesis'),
-    playByMouse(browser, url, 'nemesis-hard-phone', 16, 390, 844, 'blocked', 'nemesis-hard'),
+    playByMouse(browser, url, 'nemesis-hard-phone', 16, 844, 390, 'blocked', 'nemesis-hard'),
     nemesisTie(browser, url),
+    crowded(browser, url),
+    discardChoice(browser, url),
+    paidConstruct(browser, url),
     playByKeyboard(browser, url, 13),
     smallThings(browser, url),
     cardImages(browser, url),
   ]);
-  console.log(results.join('\n'));
+  for (const result of results) {
+    if (result.status === 'fulfilled') console.log(result.value);
+    else {
+      console.error(result.reason);
+      process.exitCode = 1;
+    }
+  }
 } finally {
   await browser.close();
   await server.close();

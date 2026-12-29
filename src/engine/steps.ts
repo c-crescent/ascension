@@ -150,9 +150,31 @@ function runChosen(state: GameState, step: Step, card: CardId): void {
   }
 }
 
-/** Runs steps until none are left or the player has to choose. Impossible steps are skipped. */
+/** Queues the free Construct effects earned but not yet given this turn. */
+function queueEveryTurnEffects(state: GameState): void {
+  if (state.result !== null) return;
+  for (const card of state.constructs) {
+    let gave = false;
+    EFFECTS[definition(state, card).id]?.everyTurn?.forEach(({ gain, times }, index) => {
+      const key = `${card}:every${index}`;
+      const given = state.used.filter((entry) => entry === key).length;
+      for (let left = (times?.(state) ?? 1) - given; left > 0; left--) {
+        state.used.push(key);
+        state.steps.push({ do: 'gain', ...gain });
+        gave = true;
+      }
+    });
+    if (gave) addLog(state, { type: 'use', side: 'player', card });
+  }
+}
+
+/**
+ * Runs steps until none are left or the player has to choose. Impossible steps are skipped.
+ * Free Construct effects wait until the current effect is finished.
+ */
 export function runSteps(state: GameState): void {
   while (state.pending === null) {
+    if (state.steps.length === 0) queueEveryTurnEffects(state);
     const step = state.steps.shift();
     if (step === undefined) return;
     const options = optionsFor(state, step);

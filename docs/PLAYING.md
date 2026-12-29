@@ -14,6 +14,8 @@ npm run dev
 
 Open the address it prints. `npm install` is only needed the first time and after an update.
 
+The table needs a wide screen. On a phone, hold it sideways.
+
 Run it on your own computer only. The card pictures come from another site and the art belongs to
 the publisher, so please don't put the game on a public website.
 
@@ -48,30 +50,36 @@ You can do these in any order, as often as you like. Cards you can use have a go
 
 - **Play a card** from your hand by clicking it. Heroes give their effect at once. Constructs stay
   in play.
-- **Use a Construct** with its button, once per turn. Some have two buttons.
+- **Constructs work by themselves.** Free effects happen at the start of each turn, or as soon as you
+  meet their condition. If an effect costs something, the Construct gets a gold border
+  when you can use it: click the card. It works once per turn.
 - **Acquire** a Hero or Construct with Runes. It goes to your discard pile, so you draw it later.
 - **Defeat** a Monster with Power to gain its reward.
-- **Mystic, Heavy Infantry and Cultist** are always available beside the center row.
+- **Mystic, Heavy Infantry and Cultist** are always available, at the top left.
 
 **Play all** plays your whole hand and stops if a card needs a choice.
 
 **End turn** discards your hand and played Heroes, draws 5 new cards, and lets your opponent act.
-Unspent Runes and Power are lost. The game reminds you if you can still do something useful.
+Unspent Runes and Power are lost. The game reminds you if you can still do something useful; press
+the button again to end the turn anyway.
 
 When a card needs a choice, a message says what to pick and the possible cards light up. Choices
 you may skip have a button for it.
 
 ## What the screen shows
 
-- **Dashed red edge:** the two cards your opponent takes or discards next.
-- **Line at the top:** what your opponent just did.
+- **"Next" label:** the two cards your opponent takes or discards next.
+- **Line above your hand:** what your opponent just did, or what you need to choose.
+- **Your Constructs** are on the left above your hand, and the Heroes you played are on the right.
 - **Worth:** the Honor a card gives you at the end of the game.
-- **Mechana Constructs only:** Runes from cards like Watchmaker's Altar. They are spent first.
-- **Side panel:** the game log, and what is in each deck and pile. Decks are listed by name, never
-  in order.
+- **For Mechana Constructs:** Runes from cards like Watchmaker's Altar. They are spent first.
+- **Decks and piles:** click one to see what is in it, listed by name and never in order. The center
+  deck shows only its size.
+- **Log:** everything that has happened, turn by turn.
 
 **See a card up close:** hover over it, move to it with Tab, or press and hold it on a phone.
-**Card images** in the top bar turns the pictures off and uses text cards.
+**Card images** in the top bar turns the pictures off and uses text cards. Text also appears by
+itself if a picture is missing.
 
 ## Undo and saving
 

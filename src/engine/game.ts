@@ -94,7 +94,6 @@ export function whyIllegal(state: GameState, action: Action): string | null {
     const ability = EFFECTS[definition(state, card).id]?.abilities?.[action.ability];
     if (ability === undefined) return 'no such ability';
     if (state.used.includes(`${card}:${action.ability}`)) return 'already used this turn';
-    if (ability.available && !ability.available(state)) return 'its condition is not met';
     return (ability.runes ?? 0) <= state.runes ? null : 'not enough Runes';
   }
 

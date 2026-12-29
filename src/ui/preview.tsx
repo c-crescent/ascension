@@ -13,29 +13,27 @@ const READABLE_WIDTH = 240;
 
 interface Shown {
   card: CardDef;
-  note: string | null;
   place: Placement;
 }
 
 interface PreviewControls {
-  show: (card: CardDef, note: string | null, element: Element, delay: number) => void;
+  show: (card: CardDef, element: Element, delay: number) => void;
   hide: () => void;
 }
 
-/** Null when card images are off. */
-export const PreviewContext = createContext<PreviewControls | null>(null);
+export const PreviewContext = createContext<PreviewControls>({ show: () => {}, hide: () => {} });
 
 export function usePreviewState(): { shown: Shown | null; controls: PreviewControls } {
   const [shown, setShown] = useState<Shown | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const controls = useMemo<PreviewControls>(
     () => ({
-      show(card, note, element, delay) {
+      show(card, element, delay) {
         clearTimeout(timer.current);
         const open = () => {
           if (!element.isConnected) return;
           const place = placePreview(element.getBoundingClientRect(), { width: innerWidth, height: innerHeight });
-          setShown({ card, note, place });
+          setShown({ card, place });
         };
         if (delay === 0) open();
         else timer.current = window.setTimeout(open, delay);
@@ -51,12 +49,10 @@ export function usePreviewState(): { shown: Shown | null; controls: PreviewContr
 }
 
 /** Event handlers that open the preview by mouse, keyboard focus, or press and hold. */
-export function usePreview(card: CardDef, note: string | null) {
-  const controls = useContext(PreviewContext);
+export function usePreview(card: CardDef) {
+  const { show, hide } = useContext(PreviewContext);
   const press = useRef<{ x: number; y: number; at: number } | null>(null);
   const held = useRef(false);
-  if (controls === null) return {};
-  const { show, hide } = controls;
   const endPress = () => {
     if (press.current === null) return;
     held.current = performance.now() - press.current.at >= PRESS_DELAY;
@@ -65,20 +61,20 @@ export function usePreview(card: CardDef, note: string | null) {
   };
   return {
     onPointerEnter: (event: PointerEvent) => {
-      if (event.pointerType === 'mouse') show(card, note, event.currentTarget as Element, HOVER_DELAY);
+      if (event.pointerType === 'mouse') show(card, event.currentTarget as Element, HOVER_DELAY);
     },
     onPointerLeave: (event: PointerEvent) => {
       if (event.pointerType === 'mouse') hide();
     },
     onFocusIn: (event: FocusEvent) => {
-      if ((event.target as Element).matches(':focus-visible')) show(card, note, event.currentTarget as Element, 0);
+      if ((event.target as Element).matches(':focus-visible')) show(card, event.currentTarget as Element, 0);
     },
     onFocusOut: hide,
     onPointerDown: (event: PointerEvent) => {
       held.current = false;
       if (event.pointerType === 'mouse') return;
       press.current = { x: event.clientX, y: event.clientY, at: performance.now() };
-      show(card, note, event.currentTarget as Element, PRESS_DELAY);
+      show(card, event.currentTarget as Element, PRESS_DELAY);
     },
     onPointerMove: (event: PointerEvent) => {
       if (press.current === null) return;
@@ -105,7 +101,7 @@ export function usePreview(card: CardDef, note: string | null) {
 
 export function Preview({ shown }: { shown: Shown | null }) {
   if (shown === null) return null;
-  const { card, note, place } = shown;
+  const { card, place } = shown;
   const { left, top, width, height } = place;
   const style = `left:${left}px;top:${top}px;width:${width}px;height:${height}px`;
   return (
@@ -117,7 +113,6 @@ export function Preview({ shown }: { shown: Shown | null }) {
         {card.honor > 0 && <span class="worth">Worth {card.honor}</span>}
         {place.width >= READABLE_WIDTH && <Scan key={card.id} card={card} />}
       </div>
-      <p>{note}</p>
     </div>
   );
 }

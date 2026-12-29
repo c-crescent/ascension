@@ -13,7 +13,7 @@ export interface Session {
 }
 
 export const MAX_SEED = 2 ** 32 - 1;
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 2;
 
 export function startSession(seed: number, mode: OpponentMode = 'samael'): Session {
   return { seed, mode, actions: [], states: [newGame(seed, mode)] };

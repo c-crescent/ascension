@@ -51,16 +51,14 @@ export interface Placement {
 const RATIO = 830 / 590;
 const MAX_WIDTH = 350;
 const GAP = 10;
-/** Room under the scan for a one-line note. */
-export const CAPTION = 28;
 
 /** Finds the biggest place for the preview that does not cover the card. */
 export function placePreview(card: Box, screen: { width: number; height: number }): Placement {
   const fit = (roomX: number, roomY: number) =>
-    Math.max(0, Math.min(MAX_WIDTH, roomX - 2 * GAP, (roomY - 2 * GAP - CAPTION) / RATIO));
+    Math.max(0, Math.min(MAX_WIDTH, roomX - 2 * GAP, (roomY - 2 * GAP) / RATIO));
   const clamp = (value: number, size: number, limit: number) =>
     Math.max(GAP, Math.min(value, limit - GAP - size));
-  const heightFor = (width: number) => width * RATIO + CAPTION;
+  const heightFor = (width: number) => width * RATIO;
   const { width: w, height: h } = screen;
 
   const beside = (room: number, left: (width: number) => number): Placement => {

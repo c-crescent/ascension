@@ -129,13 +129,11 @@ describe('decks and turns', () => {
     expect(next.turn).toBe(start.turn + 1);
   });
 
-  it('uses a Construct once per turn, including the turn it is played', () => {
-    let state = act(arrange({ hand: ['muramasa'], row: ROW }), 'playCard', 'muramasa');
-    expect(state.power).toBe(0);
-    state = act(state, 'useConstruct', 'muramasa');
+  it('uses a free Construct once per turn, including the turn it is played', () => {
+    let state = act(arrange({ hand: ['muramasa', 'militia'], row: ROW }), 'playCard', 'muramasa');
     expect(state.power).toBe(3);
-    expect(() => act(state, 'useConstruct', 'muramasa')).toThrow(/already used/);
-    state = act(endTurn(state), 'useConstruct', 'muramasa');
+    expect(act(state, 'playCard', 'militia').power).toBe(4);
+    state = endTurn(state);
     expect(state.power).toBe(3);
   });
 });

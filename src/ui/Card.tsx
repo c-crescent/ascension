@@ -1,6 +1,5 @@
 import type { CardDef } from '../data/types.ts';
-import { useContext } from 'preact/hooks';
-import { PreviewContext, usePreview } from './preview.tsx';
+import { usePreview } from './preview.tsx';
 import { Scan } from './Scan.tsx';
 import { typeLine } from './text.ts';
 
@@ -8,63 +7,65 @@ interface CardProps {
   card: CardDef;
   /** Null when the card cannot be clicked now. */
   onClick: (() => void) | null;
-  /** Short line at the bottom, such as why it cannot be bought. */
-  note?: string | null;
-  /** Why it cannot be clicked, if the note says something else. */
-  blocked?: string | null;
-  /** What clicking does, for screen readers and the tooltip. */
+  /** What clicking does, for screen readers. */
   verb?: string;
-  /** Rune price after discounts, if different from the printed one. */
+  /** Rune price after discounts. */
   price?: number;
+  /** A label that stays visible over the scan. */
+  badge?: string | null;
+  /** The opponent takes or discards this card next. */
   marked?: boolean;
-  compact?: boolean;
+  /** Shows only the top of the card: its name and art. */
+  cropped?: boolean;
 }
 
-function Cost({ card, price }: { card: CardDef; price?: number }) {
+function printedCost(card: CardDef): number | null {
   if (card.cost === null) return null;
-  const isRunes = 'runes' in card.cost;
-  const printed = 'runes' in card.cost ? card.cost.runes : card.cost.power;
-  const amount = price ?? printed;
-  return (
-    <span class={`cost ${isRunes ? 'runes' : 'power'}`}>
-      {amount} {isRunes ? (amount === 1 ? 'Rune' : 'Runes') : 'Power'}
-      {amount !== printed && <s> {printed}</s>}
-    </span>
-  );
+  return 'runes' in card.cost ? card.cost.runes : card.cost.power;
 }
 
-export function Card({ card, onClick, note, blocked, verb, price, marked, compact }: CardProps) {
-  const reason = blocked ?? note ?? null;
-  const imagesOn = useContext(PreviewContext) !== null;
-  const withScan = imagesOn && !compact;
-  const preview = usePreview(card, onClick ? null : reason);
+/**
+ * Everything written on the text card sits under the scan. It shows only if there is no scan,
+ * and screen readers can always read it.
+ */
+export function Card({ card, onClick, verb, price, badge, marked, cropped }: CardProps) {
+  const preview = usePreview(card);
+  const printed = printedCost(card);
+  const amount = price ?? printed;
+  const unit = card.type === 'monster' ? 'Power' : amount === 1 ? 'Rune' : 'Runes';
   const classes = ['card', card.faction ?? card.type];
-  if (withScan) classes.push('with-scan');
   if (onClick) classes.push('live');
   if (marked) classes.push('marked');
-  if (compact) classes.push('compact');
+  if (cropped) classes.push('cropped');
   return (
     <button
       type="button"
       class={classes.join(' ')}
       aria-disabled={onClick === null}
-      aria-description={onClick ? verb : (blocked ?? undefined)}
-      title={imagesOn ? undefined : onClick ? verb : (reason ?? undefined)}
+      aria-description={onClick ? verb : undefined}
       data-card={card.id}
       onClick={() => onClick?.()}
       {...preview}
     >
-      <span class="name">{card.name}</span>
-      <Cost card={card} price={price} />
       <span class="face">
+        <span class="name">{card.name}</span>
+        {amount !== null && (
+          <span class={`cost ${card.type === 'monster' ? 'power' : 'runes'}`}>
+            {amount} {unit}
+          </span>
+        )}
         <span class="kind">{typeLine(card)}</span>
         <span class="text">{card.text}</span>
-        {withScan && <Scan key={card.id} card={card} />}
-      </span>
-      <span class="foot">
         {card.honor > 0 && <span class="worth">Worth {card.honor}</span>}
-        <span class="note">{note}</span>
+        <Scan key={card.id} card={card} />
       </span>
+      {amount !== printed && (
+        <span class="badge price">
+          Now {amount} {unit}
+        </span>
+      )}
+      {badge && <span class="badge">{badge}</span>}
+      {marked && <span class="badge next">Next</span>}
     </button>
   );
 }

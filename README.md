@@ -16,6 +16,7 @@ Two things for the *Ascension* deckbuilding game:
 | `docs/PLAYING.md` | How to play the browser game |
 | `docs/DEVELOPMENT.md` | How the browser game is built, tested and released |
 | `docs/SIMULATOR_HANDOFF.md` | The original plan for the browser game, with every card ruling |
+| `docs/ROADMAP.md` | What is planned for version 0.2 |
 | `CHANGELOG.md` | What changed in each version |
 | `src/`, `scripts/`, `tests/` | The browser game's code |
 
