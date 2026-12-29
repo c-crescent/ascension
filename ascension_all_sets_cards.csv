@@ -20,7 +20,7 @@ Fourth Edition,2020,Flytrap Witch,Lifebound,Hero,5,Runes,2,,2,,Gain 2 Honor. Dra
 Fourth Edition,2020,Landtalker,Lifebound,Hero,6,Runes,4,,1,,Gain 3 Runes.,Scan of the printed card,Scan of printed card,
 Fourth Edition,2020,Lifebound Initiate,Lifebound,Hero,1,Runes,1,,3,,Gain 1 Rune and 1 Honor.,Scan of the printed card,Scan of printed card,
 Fourth Edition,2020,Runic Lycanthrope,Lifebound,Hero,3,Runes,1,,2,,"Gain 2 Runes. Unite: If you play or have played a Lifebound Hero this turn, gain 2 Power.",Scan of the printed card,Scan of printed card,
-Fourth Edition,2020,Snapdragon,Lifebound,Construct,5,Runes,3,,2,,"Once per turn, gain 1 Rune. Unite: Once per turn, if have played a Lifebound Hero, gain 1 Honor.",Scan of the printed card,Scan of printed card,
+Fourth Edition,2020,Snapdragon,Lifebound,Construct,5,Runes,3,,2,,"Once per turn, gain 1 Rune. Unite: Once per turn, if you have played a Lifebound Hero, gain 1 Honor.",Scan of the printed card,Scan of printed card,
 Fourth Edition,2020,Wolf Shaman,Lifebound,Hero,3,Runes,1,,3,,Gain 1 Rune. Draw a card.,Scan of the printed card,Scan of printed card,
 Fourth Edition,2020,Yggdrasil Staff,Lifebound,Construct,4,Runes,2,,2,,"Once per turn, gain 1 Power. Once per turn, you may spend 4 Runes to gain 3 Honor.",Scan of the printed card,Scan of printed card,
 Fourth Edition,2020,Avatar Golem,Mechana,Hero,4,Runes,2,,2,,"Gain 2 Power. Gain 1 Honor for each faction among Constructs you control. (Factions are Enlightened, Mechana, Lifebound, and Void.)",Scan of the printed card,Scan of printed card,
@@ -123,7 +123,7 @@ Return of the Fallen,2011,Dimension Diver,Mechana,Hero,3,Runes,1,,2,,Gain 2 Rune
 Return of the Fallen,2011,Doom Weeper,,Monster,4,Power,,2,3,,Reward: Gain 2 Honor. Gain 2 Runes.,Two or more typed sources agree,website + digital game + wiki,
 Return of the Fallen,2011,Eternal Askara,Enlightened,Hero,5,Runes,3,,2,,"Banish a card in the center row. If you banish a Monster this way, gain 3 Honor.",Two or more typed sources agree,website + digital game + wiki,
 Return of the Fallen,2011,Fire Tyrant,,Monster,6,Power,,6,2,,Reward: Gain 6 Honor. Each opponent must discard a card.,Two or more typed sources agree,website + digital game + wiki,
-Return of the Fallen,2011,Great-Omen Raven,Lifebound,Hero,2,Runes,1,,3,,"Name a card. Reaveal the top card of your deck and put it into your hand. If it is the named card, gain 3 Honor.",Two or more typed sources agree,website + digital game + wiki,
+Return of the Fallen,2011,Great-Omen Raven,Lifebound,Hero,2,Runes,1,,3,,"Name a card. Reveal the top card of your deck and put it into your hand. If it is the named card, gain 3 Honor.",Two or more typed sources agree,website + digital game + wiki,
 Return of the Fallen,2011,Guardian of Sadranis,Void,Hero,1,Runes,1,,3,,"Gain 1 Power. The next time you defeat a Monster in the center row or the Void this turn, gain 2 Honor.",Two or more typed sources agree,website + digital game + wiki,
 Return of the Fallen,2011,Heavy Infantry,,Hero,2,Runes,1,,always available,,+2 Power,One typed source only,website,
 Return of the Fallen,2011,Hectic Scribe,Enlightened,Hero,1,Runes,1,,3,,"Draw two cards, then discard two cards.",Two or more typed sources agree,website + digital game + wiki,
@@ -224,7 +224,7 @@ Immortal Heroes,2012,Driller Mark IV,Mechana,Construct,6,Runes,6,,2,,"Once per t
 Immortal Heroes,2012,Druids of the Stone Circle,,Soul Gem,,,,,2,,"Acquire a Hero with cost 3 Runes or less without paying its cost. Place it on top of your deck. (This turn, you may banish this to gain its effect. If you don't, banish this at the end of the turn.)",Two or more typed sources agree,website + digital game + wiki,
 Immortal Heroes,2012,"Elan, Soul Marshal",Enlightened,Hero,6,Runes,3,,1,,Gain a Soul Gem. Draw a card.,Two or more typed sources agree,website + digital game + wiki,
 Immortal Heroes,2012,Energy Monk,Mechana,Hero,4,Runes,2,,3,,Gain 2 Power. You may return a Construct you control to your hand.,Sources conflict,website + digital game + wiki,"Conflict: honor value is 2 on the website, 3 on the wiki. Website value shown."
-Immortal Heroes,2012,Great-Omen Raven,,Soul Gem,,,,,2,,"Name a card. Reaveal the top card of your deck and put it into your hand. If it is the named card, gain 3 Honor. (This turn, you may banish this to gain its effect. If you don't, banish this at the end of the turn.)",Two or more typed sources agree,website + digital game + wiki,
+Immortal Heroes,2012,Great-Omen Raven,,Soul Gem,,,,,2,,"Name a card. Reveal the top card of your deck and put it into your hand. If it is the named card, gain 3 Honor. (This turn, you may banish this to gain its effect. If you don't, banish this at the end of the turn.)",Two or more typed sources agree,website + digital game + wiki,
 Immortal Heroes,2012,Growmites,,Monster (Trophy),3,Power,,2,5,,"Reward: 2 Honor. Ongoing Trophy: When you defeat another Growmites, gain 2 Honor.",Two or more typed sources agree,website + digital game + wiki,
 Immortal Heroes,2012,Heavy Infantry,,Hero,2,Runes,1,,always available,,+2 Power,One typed source only,website,
 Immortal Heroes,2012,Hedron Pyromaniac,Mechana,Hero,4,Runes,3,,2,,Gain 2 Runes. You may destroy a Construct you control to gain a Soul Gem.,Sources conflict,website + digital game + wiki,"Conflict: honor value is 3 on the website, 2 on the wiki. Website value shown."

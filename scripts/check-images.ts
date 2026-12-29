@@ -3,12 +3,16 @@ import { CARDS } from '../src/data/cards.generated.ts';
 import { imageUrl } from '../src/ui/images.ts';
 
 const AT_ONCE = 3;
-const queue = [...CARDS];
+const linked = CARDS.flatMap((card) => {
+  const url = imageUrl(card);
+  return url === null ? [] : [{ card, url }];
+});
+const queue = [...linked];
 const broken: string[] = [];
 
 async function work(): Promise<void> {
-  for (let card = queue.shift(); card !== undefined; card = queue.shift()) {
-    const url = imageUrl(card);
+  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+    const { card, url } = next;
     try {
       const response = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(15_000) });
       const type = response.headers.get('content-type') ?? 'no type';
@@ -20,7 +24,7 @@ async function work(): Promise<void> {
 }
 
 await Promise.all(Array.from({ length: AT_ONCE }, work));
-console.log(`${CARDS.length - broken.length} of ${CARDS.length} images found.`);
+console.log(`${linked.length - broken.length} of ${linked.length} images found.`);
 if (broken.length > 0) {
   console.error(broken.join('\n'));
   process.exitCode = 1;

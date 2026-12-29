@@ -1,12 +1,34 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
+import { ALL_SETS, isPlayable, SETS } from '../data/sets.ts';
+import type { SetId } from '../data/types.ts';
 import type { OpponentMode } from '../engine/state.ts';
 import { HONOR_POOL, HONOR_POOLS } from '../engine/state.ts';
 import type { Session } from '../session.ts';
 import { deserialize, MAX_SEED, parseSeed, serialize, startSession } from '../session.ts';
 import { Game } from './Game.tsx';
+import { PicturesContext, PicturesDialog, usePictureStore } from './Pictures.tsx';
 import { loadImageSetting, saveImageSetting } from './images.ts';
 
 const SAVE_KEY = 'ascension-simulator';
+const SETS_KEY = 'ascension-simulator-sets';
+
+/** The sets chosen last time, or all of them for a first game. */
+function loadSets(): readonly SetId[] {
+  try {
+    const sets: unknown = JSON.parse(localStorage.getItem(SETS_KEY) ?? 'null');
+    return isPlayable(sets) ? sets : ALL_SETS;
+  } catch {
+    return ALL_SETS;
+  }
+}
+
+function saveSets(sets: readonly SetId[]): void {
+  try {
+    localStorage.setItem(SETS_KEY, JSON.stringify(sets));
+  } catch {
+    // The next game then suggests every set again.
+  }
+}
 
 type Loaded = { session: Session | null; problem: string | null };
 
@@ -30,16 +52,22 @@ function save(session: Session): boolean {
   }
 }
 
+const SET_NOTES: Readonly<Record<SetId, string>> = {
+  'fourth-edition': 'The base game. Always included.',
+  'return-of-the-fallen': 'Adds 65 cards, some with a Fate: an effect that happens when they enter the center row.',
+};
+
 interface NewGameProps {
   /** The settings to suggest: the ones from the last game. */
   mode: OpponentMode;
   honorPool: number;
-  onStart: (seed: number, mode: OpponentMode, honorPool: number) => void;
+  onStart: (seed: number, mode: OpponentMode, honorPool: number, sets: readonly SetId[]) => void;
   onCancel?: () => void;
 }
 
 function NewGame({ mode, honorPool, onStart, onCancel }: NewGameProps) {
   const [pool, setPool] = useState(honorPool);
+  const [sets, setSets] = useState(loadSets);
   const [text, setText] = useState('');
   const [nemesis, setNemesis] = useState(mode !== 'samael');
   const [hard, setHard] = useState(mode === 'nemesis-hard');
@@ -55,6 +83,7 @@ function NewGame({ mode, honorPool, onStart, onCancel }: NewGameProps) {
           seed ?? crypto.getRandomValues(new Uint32Array(1))[0]!,
           !nemesis ? 'samael' : hard ? 'nemesis-hard' : 'nemesis',
           pool,
+          sets,
         );
       }}
     >
@@ -93,6 +122,26 @@ function NewGame({ mode, honorPool, onStart, onCancel }: NewGameProps) {
             </span>
           </label>
         )}
+      </fieldset>
+      <fieldset>
+        <legend>Card sets</legend>
+        {SETS.map(({ id, name, base }) => (
+          <label key={id} class="option">
+            <input
+              type="checkbox"
+              checked={sets.includes(id)}
+              disabled={base}
+              onChange={(event) => {
+                const { checked } = event.currentTarget;
+                setSets(ALL_SETS.filter((other) => (other === id ? checked : sets.includes(other))));
+              }}
+            />
+            <span>
+              <b>{name}</b>
+              <small>{SET_NOTES[id]}</small>
+            </span>
+          </label>
+        ))}
       </fieldset>
       <fieldset>
         <legend>Honor Pool</legend>
@@ -138,43 +187,55 @@ export function App() {
   const [choosingNew, setChoosingNew] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [images, setImages] = useState(loadImageSetting);
+  const pictures = usePictureStore();
+  const picturesDialog = useRef<HTMLDialogElement>(null);
+  const openPictures = () => picturesDialog.current?.showModal();
 
   const update = (next: Session) => {
     setSession(next);
     setSaveFailed(!save(next));
   };
-  const start = (seed: number, mode: OpponentMode, honorPool: number) => {
-    update(startSession(seed, mode, honorPool));
+  const start = (seed: number, mode: OpponentMode, honorPool: number, sets: readonly SetId[]) => {
+    saveSets(sets);
+    update(startSession(seed, mode, honorPool, sets));
     setChoosingNew(false);
   };
 
   if (session === null || choosingNew) {
     return (
-      <div class="start">
-        <h1>Ascension</h1>
-        {loaded.problem && session === null && <p role="alert">{loaded.problem}</p>}
-        <NewGame
-          mode={session?.mode ?? 'samael'}
-          honorPool={session?.honorPool ?? HONOR_POOL}
-          onStart={start}
-          onCancel={session ? () => setChoosingNew(false) : undefined}
-        />
-      </div>
+      <PicturesContext.Provider value={pictures}>
+        <div class="start">
+          <h1>Ascension</h1>
+          {loaded.problem && session === null && <p role="alert">{loaded.problem}</p>}
+          <NewGame
+            mode={session?.mode ?? 'samael'}
+            honorPool={session?.honorPool ?? HONOR_POOL}
+            onStart={start}
+            onCancel={session ? () => setChoosingNew(false) : undefined}
+          />
+          <button type="button" class="quiet" onClick={openPictures}>
+            Card pictures
+          </button>
+        </div>
+        <PicturesDialog dialog={picturesDialog} />
+      </PicturesContext.Provider>
     );
   }
   return (
-    <>
+    <PicturesContext.Provider value={pictures}>
       {saveFailed && <p role="alert">This browser is not saving your game.</p>}
       <Game
         session={session}
         update={update}
         onNewGame={() => setChoosingNew(true)}
+        onPictures={openPictures}
         images={images}
         setImages={(on) => {
           setImages(on);
           saveImageSetting(on);
         }}
       />
-    </>
+      <PicturesDialog dialog={picturesDialog} />
+    </PicturesContext.Provider>
   );
 }

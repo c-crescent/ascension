@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { EFFECTS } from '../src/cards/effects.ts';
-import { CARDS } from '../src/data/cards.generated.ts';
+import { CARDS as ALL_CARDS } from '../src/data/cards.generated.ts';
 import { applyAction, legalActions, whyIllegal } from '../src/engine/game.ts';
 import type { GameState } from '../src/engine/state.ts';
 import { act, arrange, choose, endTurn, names, options } from './helpers.ts';
+
+// The other sets have their own files.
+const CARDS = ALL_CARDS.filter((card) => card.set === 'fourth-edition');
 
 /** Their other reward text targets opponents, which does nothing in solo. */
 const HONOR_ONLY_IN_SOLO = ['corrosive-widow', 'sea-tyrant', 'xeron-duke-of-lies'];
@@ -305,9 +308,9 @@ const SPECIAL: Record<string, () => void> = {
 };
 
 describe('special cards', () => {
-  it('has an effect and a test for all 53 cards', () => {
+  it('has a test for all 53 cards, and an effect for every card in the game', () => {
     const all = CARDS.map((card) => card.id).sort();
-    expect(Object.keys(EFFECTS).sort()).toEqual(all);
+    expect(Object.keys(EFFECTS).sort()).toEqual(ALL_CARDS.map((card) => card.id).sort());
     expect([...SIMPLE.map((card) => card.id), ...Object.keys(SPECIAL)].sort()).toEqual(all);
   });
   it.each(Object.entries(SPECIAL))('%s', (_id, test) => test());
@@ -351,7 +354,9 @@ describe('free Construct effects', () => {
 
   it('leave only effects with a cost for the player to use', () => {
     const manual = Object.entries(EFFECTS).filter(([, effect]) => effect.abilities);
-    expect(manual.map(([id]) => id).sort()).toEqual(['tablet-of-times-dawn', 'yggdrasil-staff']);
+    expect(manual.map(([id]) => id).sort()).toEqual([
+      'black-hole', 'project-alpha', 'reclamax', 'serpentcall', 'tablet-of-times-dawn', 'yggdrasil-staff',
+    ]);
   });
 });
 

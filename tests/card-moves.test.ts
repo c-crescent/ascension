@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { playRandomGame } from '../scripts/random-player.ts';
+import { ALL_SETS, BASE_SETS } from '../src/data/sets.ts';
 import type { Action } from '../src/engine/game.ts';
 import { newGame } from '../src/engine/game.ts';
 import type { GameState } from '../src/engine/state.ts';
@@ -33,14 +34,15 @@ it.each(['samael', 'nemesis', 'nemesis-hard'] as const)('explains every card in 
   const seen = new Set<string>();
   for (let seed = 0; seed < 150; seed++) {
     const honorPool = seed % 2 ? 50 : 200; // Long games empty the center deck.
-    let before = newGame(seed, mode, honorPool);
+    const sets = seed % 4 < 2 ? ALL_SETS : BASE_SETS;
+    let before = newGame(seed, mode, honorPool, sets);
     playRandomGame(seed, (['anything', 'busy', 'saver'] as const)[seed % 3]!, (after, action) => {
       const moves = cardMoves(before, after, action);
       const found = problem(before, after, moves);
       if (found) throw new Error(`Seed ${seed}, ${JSON.stringify(action)}: ${found}`);
       for (const { stage } of moves) seen.add(stage);
       before = after;
-    }, mode, honorPool);
+    }, mode, honorPool, sets);
   }
   expect(STAGES.filter((stage) => !seen.has(stage))).toEqual(mode === 'samael' ? ['lose'] : []);
 }, 60_000);

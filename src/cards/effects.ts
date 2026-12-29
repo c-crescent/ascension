@@ -1,16 +1,19 @@
-import type { Faction } from '../data/types.ts';
-import { isMechanaConstruct } from '../engine/moves.ts';
+import type { CardType, Faction } from '../data/types.ts';
+import { buyable, isMechanaConstruct, whyUnaffordable } from '../engine/moves.ts';
 import type { CardId, GameState } from '../engine/state.ts';
 import { definition } from '../engine/state.ts';
 import type { Step } from '../engine/steps.ts';
 
-type StepMaker = (state: GameState, source: CardId) => Step[];
+/** neighbors: the cards beside this one in the center row, for rewards and Fates. */
+type StepMaker = (state: GameState, source: CardId, neighbors: readonly CardId[]) => Step[];
 
 /** A Construct effect that costs something, so the player decides. Once per turn. */
 export interface Ability {
   label: string;
   /** Runes to pay. Runes limited to Mechana Constructs cannot pay for this. */
   runes?: number;
+  /** Whether it would do anything now. Always, if left out. */
+  available?: (state: GameState, source: CardId) => boolean;
   steps: StepMaker;
 }
 
@@ -25,11 +28,16 @@ export interface EveryTurn {
  * steps: what a Hero does when played, or what a Monster gives when defeated. A Monster's
  * Honor comes from its definition, not from here.
  *
- * Effects that react to other events are in src/engine: Voidthirster and Rocket Courier in
- * moves.ts, Burrower Mark II and the waiting Lycanthrope bonus in game.ts.
+ * Effects that react to other events are in src/engine: Voidthirster, Rocket Courier, Stone Circle
+ * and Samael the Fallen in moves.ts, Burrower Mark II, Socket Altar, Dhartha's Retreat and the
+ * bonuses that wait for a Lifebound Hero in game.ts.
  */
 export interface CardEffect {
   steps?: StepMaker;
+  /** Happens when the card enters the center row. */
+  fate?: StepMaker;
+  /** Honor when it is banished from the player's hand or discard pile. */
+  banishHonor?: number;
   everyTurn?: readonly EveryTurn[];
   abilities?: readonly Ability[];
   unbanishable?: true;
@@ -46,6 +54,15 @@ function playedLifebound(state: GameState, except?: CardId): boolean {
     (card) => card !== except && definition(state, card).faction === 'lifebound',
   );
 }
+
+const lifeboundPlayed = (state: GameState) =>
+  state.played.filter((card) => definition(state, card).faction === 'lifebound').length;
+
+const mechanaConstructs = (state: GameState) =>
+  state.constructs.filter((card) => isMechanaConstruct(state, card)).length;
+
+const canBuy = (state: GameState, card: CardId, type: CardType) =>
+  definition(state, card).type === type && whyUnaffordable(state, card) === null;
 
 function constructFactions(state: GameState): Set<Faction | null> {
   return new Set(state.constructs.map((card) => definition(state, card).faction));
@@ -127,7 +144,7 @@ export const EFFECTS: Readonly<Record<string, CardEffect>> = {
     everyTurn: [
       {
         gain: { power: 1 },
-        times: (state) => state.constructs.filter((card) => isMechanaConstruct(state, card)).length,
+        times: mechanaConstructs,
       },
     ],
   },
@@ -184,4 +201,172 @@ export const EFFECTS: Readonly<Record<string, CardEffect>> = {
   'corrosive-widow': {},
   'sea-tyrant': {},
   'xeron-duke-of-lies': {},
+
+  // Return of the Fallen: Enlightened
+  'adayu-the-chosen': {
+    steps: always({
+      do: 'takeFree',
+      types: ['hero', 'construct', 'monster'],
+      from: 'row',
+      to: 'discard',
+      optional: false,
+    }),
+  },
+  'arha-sensei': {
+    steps: always({
+      do: 'banish',
+      from: 'hand',
+      optional: false,
+      then: [{ do: 'takeFree', types: ['hero'], from: 'piles', to: 'hand', optional: false }],
+    }),
+  },
+  'askara-of-fate': {
+    fate: (_state, source) => [
+      {
+        do: 'chooseOne',
+        card: source,
+        choices: [
+          { label: 'Draw a card', steps: [{ do: 'gain', draw: 1 }] },
+          { label: "Don't draw", steps: [] },
+        ],
+      },
+    ],
+    steps: always({ do: 'gain', draw: 2 }, { do: 'banish', from: 'row', optional: true }),
+  },
+  'dharthas-retreat': {},
+  'eternal-askara': {
+    steps: always({ do: 'banish', from: 'row', optional: false, monsterHonor: 3 }),
+  },
+  'hectic-scribe': {
+    steps: always({ do: 'gain', draw: 2 }, { do: 'discardToDraw', draw: 0 }, { do: 'discardToDraw', draw: 0 }),
+  },
+
+  // Return of the Fallen: Lifebound
+  'dandelion-witch': {
+    steps: (state) => [
+      { do: 'gain', draw: 1, honor: lifeboundPlayed(state) },
+      { do: 'waitForLifebound', honor: 1 },
+    ],
+  },
+  'great-omen-raven': { steps: always({ do: 'fillDeck' }, { do: 'nameCard', honor: 3 }) },
+  'lunar-stag': {
+    steps: (_state, source) => [
+      {
+        do: 'chooseOne',
+        card: source,
+        choices: [
+          { label: 'Gain 2 Runes', steps: [{ do: 'gain', runes: 2 }] },
+          { label: 'Gain 2 Honor', steps: [{ do: 'gain', honor: 2 }] },
+        ],
+      },
+    ],
+  },
+  'nairi-henge-queen': { steps: gain({ honor: 5 }) },
+  serpentcall: {
+    everyTurn: [{ gain: { runes: 2 } }],
+    abilities: [
+      {
+        label: 'Acquire a Hero in the Void',
+        available: (state) => state.void.some((card) => canBuy(state, card, 'hero')),
+        steps: always({ do: 'buyFromVoid', type: 'hero', optional: false }),
+      },
+    ],
+  },
+  'stone-circle': {
+    fate: always({
+      do: 'takeFree',
+      types: ['hero'],
+      only: 'mystic',
+      from: 'piles',
+      to: 'deckTop',
+      optional: true,
+    }),
+  },
+
+  // Return of the Fallen: Mechana
+  'battery-monk': { steps: always({ do: 'discount', runes: 1 }, { do: 'gain', draw: 1 }) },
+  'combustion-idol': {
+    everyTurn: [{ gain: { draw: 1 }, times: (state) => (mechanaConstructs(state) >= 3 ? 1 : 0) }],
+  },
+  'dimension-diver': { steps: always({ do: 'gain', runes: 2 }, { do: 'allMechana' }) },
+  'project-alpha': {
+    abilities: [
+      {
+        label: 'Acquire a Hero or Construct for free',
+        available: (state) => {
+          const limit = mechanaConstructs(state);
+          return buyable(state).some((card) => {
+            const { cost } = definition(state, card);
+            return cost !== null && 'runes' in cost && cost.runes <= limit;
+          });
+        },
+        steps: (state) => [
+          {
+            do: 'takeFree',
+            types: ['hero', 'construct'],
+            maxCost: mechanaConstructs(state),
+            from: 'rowOrPiles',
+            to: 'discard',
+            optional: false,
+          },
+        ],
+      },
+    ],
+  },
+  reclamax: {
+    fate: always({ do: 'constructToHand' }),
+    abilities: [
+      {
+        label: 'Discard this to acquire a Mechana Construct in the Void',
+        available: (state) =>
+          state.void.some((card) => isMechanaConstruct(state, card) && canBuy(state, card, 'construct')),
+        steps: (_state, source) => [
+          { do: 'discardConstruct', card: source },
+          { do: 'buyFromVoid', type: 'construct', mechana: true, optional: false },
+        ],
+      },
+    ],
+  },
+  'socket-altar': {},
+
+  // Return of the Fallen: Void
+  'arbiter-of-fate': {
+    fate: always({ do: 'banish', from: 'handOrDiscard', optional: true }),
+    steps: always({ do: 'gain', draw: 1 }, { do: 'banish', from: 'handOrDiscard', optional: true }),
+  },
+  'black-hole': {
+    abilities: [
+      {
+        label: 'Banish a card from your Hand to gain 1 Power',
+        available: (state) => state.hand.length > 0,
+        steps: always({ do: 'banish', from: 'hand', optional: false, then: [{ do: 'gain', power: 1 }] }),
+      },
+    ],
+  },
+  'black-watch-elite': {
+    steps: always({ do: 'gain', power: 3 }, { do: 'banish', from: 'handOrDiscard', optional: true }),
+  },
+  deathseeker: { steps: gain({ power: 2 }), banishHonor: 3 },
+  'guardian-of-sadranis': {
+    steps: always({ do: 'gain', power: 1 }, { do: 'waitForMonster', honor: 2 }),
+  },
+  'sadranis-dark-emissary': {
+    steps: always(
+      { do: 'gain', power: 3 },
+      { do: 'buyFromVoid', type: 'monster', to: 'centerBottom', optional: true },
+    ),
+  },
+
+  // Return of the Fallen: Monsters
+  'doom-weeper': { steps: gain({ runes: 2 }) },
+  'ravenous-gorph': {
+    fate: (_state, source, neighbors) => neighbors.map((card) => ({ do: 'banishNeighbor', card, by: source })),
+    steps: (_state, _source, neighbors) => [{ do: 'banish', from: 'row', among: neighbors, optional: true }],
+  },
+  'samael-the-fallen': { unbanishable: true },
+  'sordid-asp': { steps: always({ do: 'steal', amount: 2 }) },
+  // Honor only: the rest targets opponents.
+  'bazu-duke-of-scorn': {},
+  'fire-tyrant': {},
+  'vaultbreaker-wurm': {},
 };

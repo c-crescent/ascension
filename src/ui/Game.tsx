@@ -1,11 +1,12 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { EFFECTS } from '../cards/effects.ts';
 import type { Action } from '../engine/game.ts';
 import { legalActions, whyIllegal } from '../engine/game.ts';
 import type { LogEntry } from '../engine/log.ts';
 import { runePrice } from '../engine/moves.ts';
 import { score } from '../engine/score.ts';
+import { setNames } from '../data/sets.ts';
 import type { CardId, GameState, Side } from '../engine/state.ts';
 import { definition } from '../engine/state.ts';
 import { capital, MODE_LABELS, opponentName } from '../names.ts';
@@ -23,6 +24,7 @@ import { Count, currentSpeed, finishMotion, listenToFinish, motionOn, prepareMot
 import type { IconName } from './Icon.tsx';
 import { Icon } from './Icon.tsx';
 import { HAS_SCANS } from './images.ts';
+import { PicturesContext, usePictureStatus } from './Pictures.tsx';
 import { Preview, PreviewContext, usePreviewState } from './preview.tsx';
 import { ImagesOn, Scan } from './Scan.tsx';
 import { Vortex } from './Vortex.tsx';
@@ -175,6 +177,12 @@ function Resource({ icon, label, amount, extra }: {
   );
 }
 
+/** A Monster in the hand gives its cost in Power, which the card itself does not say. */
+function playedPower(state: GameState, card: CardId): string | null {
+  const { type, cost } = definition(state, card);
+  return type === 'monster' && cost !== null && 'power' in cost ? `Gives ${cost.power} Power` : null;
+}
+
 function Totals({ state, side }: { state: GameState; side: Side }) {
   const total = score(state, side);
   const tokens = state.honorTokens[side];
@@ -191,7 +199,7 @@ function Totals({ state, side }: { state: GameState; side: Side }) {
 }
 
 const SHORTCUTS = [
-  ['1 – 9', 'Play that card from your Hand, or choose it'],
+  ['1 – 9', 'Play that card from your Hand, or choose it. Also picks a numbered choice'],
   ['A', 'Play all'],
   ['E or Space', 'End turn (press again to confirm)'],
   ['R', 'Undo. Hold for a second to undo the whole turn'],
@@ -203,12 +211,15 @@ const SHORTCUTS = [
 /** How long to hold Undo for the whole turn, in milliseconds. The button fills up meanwhile. */
 const HOLD = 1000;
 
-/** Whether ending the turn now would waste something. Tablet is left out: saving it is normal. */
+/** Saving these for a later turn is normal. */
+const OFTEN_SAVED = ['tablet-of-times-dawn', 'reclamax'];
+
+/** Whether ending the turn now would waste something. */
 function hasMovesLeft(state: GameState): boolean {
   return legalActions(state).some(
     (action) =>
       action.type !== 'endTurn' &&
-      !(action.type === 'useConstruct' && definition(state, action.card).id === 'tablet-of-times-dawn'),
+      !(action.type === 'useConstruct' && OFTEN_SAVED.includes(definition(state, action.card).id)),
   );
 }
 
@@ -216,11 +227,12 @@ interface GameProps {
   session: Session;
   update: (session: Session) => void;
   onNewGame: () => void;
+  onPictures: () => void;
   images: boolean;
   setImages: (on: boolean) => void;
 }
 
-export function Game({ session, update, onNewGame, images, setImages }: GameProps) {
+export function Game({ session, update, onNewGame, onPictures, images, setImages }: GameProps) {
   const real = current(session);
   /** The opponent's turn being shown. frames[0] is on screen, for `wait` milliseconds. */
   const [show, setShow] = useState<{ frames: readonly Frame[]; wait: number } | null>(null);
@@ -245,6 +257,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
   /** Space was used as a shortcut, so letting go of it must not press the focused button. */
   const spaceTaken = useRef(false);
   const { shown, controls } = usePreviewState();
+  const { signedIn } = usePictureStatus(useContext(PicturesContext));
 
   // A card that leaves play takes the keyboard focus with it, so move the focus on.
   // This runs before the screen is painted, so a quick key press cannot miss it.
@@ -268,7 +281,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
   const advance = (next: Session, action: Action) => {
     if (show) return skipShow();
     if (next === session) return;
-    const frames = motionOn() && action.type === 'endTurn' ? opponentFrames(state, current(next)) : [{ state: current(next), action, wait: 0 }];
+    const frames = motionOn() ? opponentFrames(state, current(next), action) : [{ state: current(next), action, wait: 0 }];
     showFrames(frames, current(next));
     update(next);
   };
@@ -301,7 +314,13 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
   const summary = opponentSummary(state);
   // During the opponent's own turn, the marks would point at the wrong cards.
   const showNext = !show && !result && pending?.step.do !== 'breakTie';
-  const discardOptions = pending ? pending.options.filter((card) => state.discard.includes(card)) : [];
+  const choices = pending?.step.do === 'chooseOne' ? pending.step.choices : [];
+  /** Cards to choose from that are not on the table. */
+  const hiddenOptions = ([['In your Discard Pile', state.discard], ['In the Void', state.void], ['In your Deck', state.deck]] as const)
+    .map(([title, zone]) => ({ title, cards: pending?.options.filter((card) => zone.includes(card)) ?? [] }))
+    .filter(({ cards }) => cards.length > 0);
+  /** The card whose Fate is happening, or is asking something. */
+  const fateCard = show ? show.frames[0]!.fate : pending?.step.fateOf;
 
   /** Props that make a card do the right thing, whether or not a choice is open. */
   const behaviour = (card: CardId, action: Action | null, verb: string) => {
@@ -381,8 +400,9 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
     }
     // By position, because some keyboards need Shift to type a digit.
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1];
-    const card = digit === undefined ? undefined : state.hand[Number(digit) - 1];
+    const card = digit === undefined || choices.length > 0 ? undefined : state.hand[Number(digit) - 1];
     if (card !== undefined) behaviour(card, { type: 'playCard', card }, '').onClick?.();
+    else if (digit !== undefined && choices[Number(digit) - 1] && !show) act({ type: 'pick', option: Number(digit) - 1 });
     else if (key === 'a' && canPlayAll) playHand();
     else if (key === 'r') undoByKey();
     else if (key === 's' && prompt?.skip) act({ type: 'choose', card: null });
@@ -421,7 +441,11 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
   };
 
   let message: ComponentChildren = null;
-  if (show && !pending) {
+  if (show && fateCard !== undefined) {
+    message = <p class="summary">Fate of {definition(state, fateCard).name}</p>;
+  } else if (show && !show.frames.some(({ reveal }) => reveal) && show.frames[0]!.action?.type !== 'endTurn') {
+    message = null;
+  } else if (show && !pending) {
     message = <p class="summary">{state.mode === 'samael' ? "Samael's" : "The Nemesis'"} turn</p>;
   } else if (prompt) {
     message = (
@@ -432,14 +456,23 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
             {prompt.skip}
           </button>
         )}
-        {discardOptions.length > 0 && (
-          <div class="from-discard" role="group" aria-label="In your Discard Pile">
-            <p>In your Discard Pile:</p>
-            <div class="cards">
-              {discardOptions.map((card) => (
-                <Card key={card} choice={card} cropped card={definition(state, card)} {...behaviour(card, null, '')} />
-              ))}
-            </div>
+        {choices.map(({ label }, option) => (
+          <button key={label} type="button" data-pick={option} onClick={() => act({ type: 'pick', option })}>
+            {label}
+          </button>
+        ))}
+        {hiddenOptions.length > 0 && (
+          <div class="from-discard">
+            {hiddenOptions.map(({ title, cards }) => (
+              <div key={title} role="group" aria-label={title}>
+                <p>{title}:</p>
+                <div class="cards">
+                  {cards.map((card) => (
+                    <Card key={card} choice={card} cropped card={definition(state, card)} {...behaviour(card, null, '')} />
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>
@@ -472,7 +505,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
           <header class="top">
             <Totals state={state} side="opponent" />
             <span class="buttons">
-              {HAS_SCANS && (
+              {(HAS_SCANS || signedIn) && (
                 <label class="switch">
                   <input
                     type="checkbox"
@@ -497,6 +530,9 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                   ))}
                 </select>
               </label>
+              <button type="button" onClick={onPictures}>
+                Card pictures
+              </button>
               <button type="button" onClick={() => help.current?.showModal()}>
                 Shortcuts
               </button>
@@ -546,7 +582,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                 <Resource icon="power" label="Power" amount={state.power} />
               </section>
               <section class="decks" aria-label="Center Deck, opponent's cards and Void">
-                <span class="pile center-deck" data-place="centerDeck">
+                <span class="pile center-deck" data-place="centerDeck" title={setNames(session.sets)}>
                   <PileFace state={state} cards={state.centerDeck} place="centerDeck" label="Center Deck" />
                 </span>
                 <OpenPile
@@ -576,17 +612,20 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                     Empty
                   </span>
                 ) : (
-                  <Card key={card} instance={card} card={definition(state, card)} marked={index >= 4 && showNext} {...forSale(card)} />
+                  <Card key={card} instance={card} card={definition(state, card)} marked={index >= 4 && showNext} fate={card === fateCard} {...forSale(card)} />
                 ),
               )}
             </section>
 
             <div class="lower">
               <div class="band">
-                <Strip name="constructs" label="Played Constructs" count={state.constructs.length}>
-                  {state.constructs.length === 0 && <p class="hint">Played Constructs</p>}
+                <Strip name="constructs" label="Played Constructs" count={state.trophies.length + state.constructs.length}>
+                  {state.constructs.length + state.trophies.length === 0 && <p class="hint">Played Constructs</p>}
                   {state.constructs.map((card) => (
                     <Card key={card} instance={card} cropped card={definition(state, card)} {...inPlay(card)} />
+                  ))}
+                  {state.trophies.map((card) => (
+                    <Card key={card} instance={card} cropped card={definition(state, card)} badge="In front of you" {...behaviour(card, null, '')} />
                   ))}
                 </Strip>
                 <Strip name="played" label="Played Heroes" count={state.played.length}>
@@ -619,7 +658,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                       <p>You need more Honor than {opponent}, so a tie is a loss.</p>
                     )}
                     <p class="hint">
-                      Seed {session.seed}, {MODE_LABELS[session.mode]}, Honor Pool of {session.honorPool}
+                      Seed {session.seed}, {MODE_LABELS[session.mode]}, Honor Pool of {session.honorPool}, {setNames(session.sets)}
                     </p>
                     <button type="button" class="primary" onClick={onNewGame}>
                       Play again
@@ -629,7 +668,7 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
                   <section class="hand" aria-label="Your Hand">
                     {state.hand.length === 0 && <p class="hint">Your Hand is empty</p>}
                     {state.hand.map((card) => (
-                      <Card key={card} instance={card} card={definition(state, card)} {...behaviour(card, { type: 'playCard', card }, 'Play')} />
+                      <Card key={card} instance={card} card={definition(state, card)} badge={playedPower(state, card)} {...behaviour(card, { type: 'playCard', card }, 'Play')} />
                     ))}
                   </section>
                 )}
@@ -684,6 +723,9 @@ export function Game({ session, update, onNewGame, images, setImages }: GameProp
               <button type="button" onClick={() => setShowLog(false)}>
                 Close log
               </button>
+              <p class="hint">
+                {MODE_LABELS[session.mode]}, Honor Pool of {session.honorPool}, {setNames(session.sets)}
+              </p>
               <Log state={state} />
             </aside>
           )}

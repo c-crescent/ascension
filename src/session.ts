@@ -1,3 +1,5 @@
+import { BASE_SETS, isPlayable } from './data/sets.ts';
+import type { SetId } from './data/types.ts';
 import type { Action } from './engine/game.ts';
 import { applyAction, newGame } from './engine/game.ts';
 import { OPPONENTS } from './engine/opponents.ts';
@@ -10,6 +12,7 @@ export interface Session {
   mode: OpponentMode;
   /** The size of the Honor Pool at the start. */
   honorPool: number;
+  sets: readonly SetId[];
   actions: readonly Action[];
   /** states[0] is the start; states[n] is the position after n actions. */
   states: readonly GameState[];
@@ -18,8 +21,13 @@ export interface Session {
 export const MAX_SEED = 2 ** 32 - 1;
 const SAVE_VERSION = 2;
 
-export function startSession(seed: number, mode: OpponentMode = 'samael', honorPool = HONOR_POOL): Session {
-  return { seed, mode, honorPool, actions: [], states: [newGame(seed, mode, honorPool)] };
+export function startSession(
+  seed: number,
+  mode: OpponentMode = 'samael',
+  honorPool = HONOR_POOL,
+  sets: readonly SetId[] = BASE_SETS,
+): Session {
+  return { seed, mode, honorPool, sets, actions: [], states: [newGame(seed, mode, honorPool, sets)] };
 }
 
 export const current = (session: Session): GameState => session.states.at(-1)!;
@@ -62,20 +70,23 @@ export function playAll(session: Session): Session {
 }
 
 /** Only the game's settings and moves are saved; loading replays them. */
-export function serialize({ seed, mode, honorPool, actions }: Session): string {
-  return JSON.stringify({ version: SAVE_VERSION, seed, mode, honorPool, actions });
+export function serialize({ seed, mode, honorPool, sets, actions }: Session): string {
+  return JSON.stringify({ version: SAVE_VERSION, seed, mode, honorPool, sets, actions });
 }
 
 /** Returns null if the save is damaged or no longer fits the rules. */
 export function deserialize(text: string): Session | null {
   try {
-    const save = JSON.parse(text) as Pick<Session, 'seed' | 'mode' | 'honorPool' | 'actions'> & { version: number };
+    const save = JSON.parse(text) as Pick<Session, 'seed' | 'mode' | 'honorPool' | 'sets' | 'actions'> & { version: number };
     if (save.version !== SAVE_VERSION || parseSeed(String(save.seed)) === null) return null;
     if (!Object.hasOwn(OPPONENTS, save.mode)) return null;
     // Saves from before the size could be chosen have none.
     const honorPool = save.honorPool ?? HONOR_POOL;
     if (!HONOR_POOLS.includes(honorPool)) return null;
-    return save.actions.reduce(perform, startSession(save.seed, save.mode, honorPool));
+    // Saves from before 0.3 have none, and are Fourth Edition only.
+    const sets = save.sets ?? BASE_SETS;
+    if (!isPlayable(sets)) return null;
+    return save.actions.reduce(perform, startSession(save.seed, save.mode, honorPool, sets));
   } catch {
     return null;
   }

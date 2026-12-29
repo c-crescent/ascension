@@ -18,7 +18,7 @@ const cardsInRow = (state: GameState): CardId[] => state.row.filter((card) => ca
 export function opponentTakes(state: GameState, card: CardId): void {
   const { type, rewardHonor } = definition(state, card);
   addLog(state, { type: type === 'monster' ? 'defeat' : 'acquire', side: 'opponent', card });
-  takeFromRow(state, card, 'opponent');
+  takeFromRow(state, card, type === 'monster' ? 'void' : 'opponentCards');
   gainHonor(state, 'opponent', rewardHonor ?? 0);
 }
 
@@ -68,7 +68,7 @@ function nemesisVoid(state: GameState, hard: boolean): void {
   if (stolen > 0) {
     state.honorTokens.player -= stolen;
     state.honorTokens.opponent += stolen;
-    addLog(state, { type: 'steal', amount: stolen });
+    addLog(state, { type: 'steal', side: 'opponent', amount: stolen });
   } else {
     gainHonor(state, 'opponent', NEMESIS_HONOR);
   }

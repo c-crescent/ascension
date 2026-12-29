@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+The first expansion: Return of the Fallen.
+
+- All 31 Return of the Fallen cards (65 copies), with their rules enforced
+- Choose the card sets for a new game. Fourth Edition is always in; the expansion is on for a first game,
+  and then your last choice is remembered
+- Fate: effects that happen when a card enters the center row, also on the opponent's turn and before the
+  first turn. The card glows purple, and Replay shows it
+- Acquire and defeat cards in the Void
+- Samael the Fallen stays in front of you, and lets you keep and play the Monsters you defeat
+- Private card pictures: their owner can sign in and see them on every device. Each is downloaded once and
+  kept in the browser. Nothing changes for anyone else
+- Choices can have named buttons, also picked with the number keys
+- The log and the end screen name the card sets
+- Long card texts are smaller, so they fit
+- Games saved in 0.2 can be continued
+- Fixed two typos in the card list: Snapdragon and Great-Omen Raven
+
 ## 0.2.0 (2026-12-29)
 
 A new table, animations for every move, and a Nemesis turn you can follow.

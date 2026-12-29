@@ -2,13 +2,17 @@
  * Plays whole games in a real browser, using only the page. Card images are replaced by a
  * stand-in, so this never contacts the real image site.
  * Needs Chromium: npx playwright-core install chromium
- * Screenshots go to the folder given as the first argument, if any.
+ * Screenshots go to the folder given as the first argument, if any. A second argument picks tests by name.
  */
 import assert from 'node:assert/strict';
+import { availableParallelism } from 'node:os';
 import type { Browser, Page } from 'playwright-core';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 import { CARDS } from '../src/data/cards.generated.ts';
+import { ALL_SETS, BASE_SETS, setNames } from '../src/data/sets.ts';
+import type { SetId } from '../src/data/types.ts';
+import type { Action } from '../src/engine/game.ts';
 import { legalActions } from '../src/engine/game.ts';
 import { score } from '../src/engine/score.ts';
 import type { OpponentMode } from '../src/engine/state.ts';
@@ -18,11 +22,16 @@ import { imageUrl } from '../src/ui/images.ts';
 import { playRandomGame } from './random-player.ts';
 
 const shots = process.argv[2];
+/** Runs only the tests whose call has this text in it, such as "nemesisTurn". */
+const only = process.argv[3] ?? '';
 const MAX_STEPS = 1500;
 type Images = 'working' | 'blocked' | 'off';
-const IMAGE_URLS = new Set(CARDS.map(imageUrl));
+const IMAGE_URLS = new Set(CARDS.map(imageUrl).filter((link) => link !== null));
 const STAND_IN =
   '<svg xmlns="http://www.w3.org/2000/svg" width="590" height="830"><rect width="590" height="830" fill="#476"/><circle cx="295" cy="280" r="180" fill="#fc6"/></svg>';
+
+/** Whole games and positions: Fourth Edition alone, unless a test asks for every set. */
+type Sets = readonly SetId[];
 
 const saved = async (page: Page): Promise<Session> => {
   const text = await page.evaluate(() => localStorage.getItem('ascension-simulator'));
@@ -55,6 +64,7 @@ async function check(page: Page): Promise<void> {
     ...Object.values(state.piles).flatMap((pile) => pile.slice(-1)),
     ...state.row.filter((card) => card !== null),
     ...state.constructs,
+    ...state.trophies,
     ...state.played,
     ...(state.result ? [] : state.hand),
   ];
@@ -85,7 +95,7 @@ async function fits(page: Page): Promise<void> {
 /** Every animation except the whirls, which never stop. Runs in the page. */
 declare const moving: () => Animation[];
 
-async function open(browser: Browser, url: string, seed: number, width: number, height: number, images: Images = 'working', mode: OpponentMode = 'samael', motion = false) {
+async function open(browser: Browser, url: string, seed: number, width: number, height: number, images: Images = 'working', mode: OpponentMode = 'samael', motion = false, sets: Sets = BASE_SETS) {
   const phone = height < 500;
   const page = await browser.newPage({ viewport: { width, height }, isMobile: phone, hasTouch: phone, reducedMotion: motion ? 'no-preference' : 'reduce' });
   const problems: string[] = [];
@@ -114,15 +124,19 @@ async function open(browser: Browser, url: string, seed: number, width: number, 
   await page.getByLabel('Seed').fill(String(seed));
   if (mode !== 'samael') await page.getByLabel('Nemesis').check();
   if (mode === 'nemesis-hard') await page.getByLabel('Hard mode').check();
+  const expansion = page.getByLabel('Return of the Fallen');
+  assert(await expansion.isChecked(), 'the expansion is on for a first game');
+  if (sets === BASE_SETS) await expansion.uncheck();
   if (mode !== 'samael' && height > 500) await shoot(page, 'new-game');
   await page.getByRole('button', { name: 'Start game' }).click();
   assert.equal((await saved(page)).mode, mode);
+  assert.deepEqual((await saved(page)).sets, sets);
   return { page, problems };
 }
 
 /** Clicks through a game: choices, then the hand, Constructs, then the priciest card. */
-async function playByMouse(browser: Browser, url: string, name: string, seed: number, width: number, height: number, images: Images, mode?: OpponentMode) {
-  const { page, problems } = await open(browser, url, seed, width, height, images, mode);
+async function playByMouse(browser: Browser, url: string, name: string, seed: number, width: number, height: number, images: Images, mode?: OpponentMode, sets?: Sets) {
+  const { page, problems } = await open(browser, url, seed, width, height, images, mode, false, sets);
   await shoot(page, `${name}-start`);
   let choices = 0;
   for (let step = 0; !(await isOver(page)); step++) {
@@ -133,7 +147,7 @@ async function playByMouse(browser: Browser, url: string, name: string, seed: nu
       await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
       const top = (await page.locator('.banner').boundingBox())!.y;
       assert(top >= 0 && top < (await page.evaluate(() => innerHeight)), 'the prompt stays on screen when scrolling');
-      const options = page.locator('.card.live');
+      const options = page.locator('.card.live, [data-pick]');
       const skip = page.locator('[data-skip]');
       if ((await skip.isVisible()) && choices % 3 === 0) await skip.click();
       else await options.nth(choices % (await options.count())).click();
@@ -166,6 +180,7 @@ async function playByMouse(browser: Browser, url: string, name: string, seed: nu
     }
   }
   await check(page);
+  assert((await page.locator('.end').innerText()).includes(setNames(sets ?? BASE_SETS)), 'the end names the sets');
   await shoot(page, `${name}-end`);
   assert(choices > 0, 'the game had choices');
 
@@ -185,14 +200,14 @@ async function still(page: Page): Promise<void> {
 }
 
 /** Plays with Tab and Enter only. After every move, focus must land somewhere useful. */
-async function playByKeyboard(browser: Browser, url: string, seed: number, mode: OpponentMode = 'samael', motion = false) {
-  const { page, problems } = await open(browser, url, seed, 1366, 768, 'working', mode, motion);
+async function playByKeyboard(browser: Browser, url: string, seed: number, mode: OpponentMode = 'samael', motion = false, sets: Sets = BASE_SETS) {
+  const { page, problems } = await open(browser, url, seed, 1366, 768, 'working', mode, motion, sets);
   const focused = () =>
     page.evaluate(() => {
       const element = document.activeElement!;
       return {
         lost: element === document.body,
-        useful: element.matches('.live, .end-turn:enabled, [data-skip]'),
+        useful: element.matches('.live, .end-turn:enabled, [data-skip], [data-pick]'),
       };
     });
   await page.keyboard.press('Tab');
@@ -950,10 +965,10 @@ async function cardImages(browser: Browser, url: string) {
 }
 
 /** The first position in an automatic game that passes the test. */
-function findPosition(mode: OpponentMode, matches: (session: Session) => boolean, honorPool = 50): Session {
+function findPosition(mode: OpponentMode, matches: (session: Session) => boolean, honorPool = 50, sets: Sets = BASE_SETS): Session {
   for (let seed = 0; seed < 500; seed++) {
-    let session = startSession(seed, mode, honorPool);
-    for (const action of playRandomGame(seed, 'saver', undefined, mode, honorPool).actions) {
+    let session = startSession(seed, mode, honorPool, sets);
+    for (const action of playRandomGame(seed, 'saver', undefined, mode, honorPool, sets).actions) {
       session = perform(session, action);
       if (matches(session)) return session;
     }
@@ -1034,6 +1049,163 @@ async function nemesisTie(browser: Browser, url: string) {
   return 'nemesis tie: asked, answered and undone';
 }
 
+/** The expansion's own choices: labelled buttons, cards in the Void and the deck, Fates and Samael the Fallen. */
+async function expansionChoices(browser: Browser, url: string) {
+  const { page, problems } = await open(browser, url, 1, 1366, 768, 'off', 'samael', true, ALL_SETS);
+  const load = async (session: Session) => {
+    await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(session));
+    await page.reload();
+    await fits(page);
+  };
+  const find = (matches: (session: Session) => boolean, pool = 50) => findPosition('samael', matches, pool, ALL_SETS);
+  const step = (session: Session) => current(session).pending?.step;
+  const last = async () => (await saved(page)).actions.at(-1)!;
+
+  // Lunar Stag: two buttons, or their number keys.
+  await load(find((session) => step(session)?.do === 'chooseOne' && step(session)!.fateOf === undefined));
+  assert.equal(await page.locator('[data-pick]').count(), 2);
+  await shoot(page, 'choose-one');
+  await page.keyboard.press('2');
+  assert.deepEqual(await last(), { type: 'pick', option: 1 });
+  await still(page);
+  await check(page);
+
+  // A Fate that asks something: its card is marked.
+  const asking = find((session) => step(session)?.fateOf !== undefined && current(session).row.includes(step(session)!.fateOf!));
+  await load(asking);
+  assert.equal(await page.locator('.row .card.fate').getAttribute('data-instance'), String(step(asking)!.fateOf));
+  assert.match(await page.locator('.banner').innerText(), /^Fate of /);
+  await shoot(page, 'fate-asks');
+
+  // Cards in the Void and in the deck open in a row above the hand.
+  for (const [name, kind, title] of [['void', 'buyFromVoid', 'In the Void'], ['deck', 'nameCard', 'In your Deck']] as const) {
+    const session = find((session) => step(session)?.do === kind && current(session).pending!.options.length >= 2);
+    await load(session);
+    const group = page.getByRole('group', { name: title });
+    assert.equal(await group.locator('.card.live').count(), current(session).pending!.options.length);
+    await shoot(page, `choice-${name}`);
+    await group.locator('.card.live').first().click();
+    assert.equal((await last()).type, 'choose');
+    await still(page);
+    await check(page);
+  }
+
+  // Ravenous Gorph's Fate stops for a moment on the card, in the player's turn and the opponent's.
+  const gorph = (session: Session, action: Action) => {
+    const before = current(session);
+    if (before.result) return false;
+    const events = current(perform(session, action)).log.slice(before.log.length);
+    return events.some((entry) => entry.type === 'banish' && entry.by !== undefined);
+  };
+  const buying = (session: Session) => legalActions(current(session)).find((action) => action.type === 'acquire' && current(session).row.includes(action.card) && gorph(session, action));
+  const mine = find((session) => buying(session) !== undefined);
+  await load(mine);
+  await page.locator(`[data-instance="${(buying(mine) as { card: number }).card}"]`).click();
+  await page.locator('.card.fate').waitFor();
+  assert.equal(await page.locator('.card.fate').getAttribute('data-card'), 'ravenous-gorph');
+  await page.waitForTimeout(100);
+  await shoot(page, 'fate-gorph');
+  await still(page);
+  await check(page);
+  const theirs = find((session) => !current(session).pending && gorph(session, { type: 'endTurn' }));
+  await load(theirs);
+  await page.keyboard.press('e');
+  if (await page.locator('.end-turn.confirming').isVisible()) await page.keyboard.press('e');
+  await page.locator('.card.fate').waitFor();
+  await still(page);
+  await check(page);
+  if (await page.locator('[data-replay]').count()) {
+    await page.locator('[data-replay]').click();
+    await page.locator('.card.fate').waitFor();
+    await page.keyboard.press('x'); // Any key skips.
+    await still(page);
+    await check(page);
+  }
+
+  // Samael the Fallen stays on the table, and Monsters can be in the hand.
+  const his = find((session) => {
+    const { trophies, hand, cards } = current(session);
+    return trophies.length > 0 && !current(session).pending && hand.some((card) => CARDS.find(({ id }) => id === cards[card])!.type === 'monster');
+  }, 200);
+  await load(his);
+  assert.equal(await page.locator('.constructs [data-card=samael-the-fallen]').count(), 1);
+  await shoot(page, 'samael-the-fallen');
+  await check(page);
+  assert.deepEqual(problems, []);
+  await page.close();
+  return 'expansion: buttons, Fates, the Void, the deck and Samael the Fallen';
+}
+
+/** Signing in to the private pictures. A stand-in answers for Supabase. */
+async function privatePictures(browser: Browser, url: string) {
+  const page = await browser.newPage({ viewport: { width: 1366, height: 768 }, reducedMotion: 'reduce' });
+  page.setDefaultTimeout(5000);
+  const asked: string[] = [];
+  let online = true as boolean;
+  await page.route((address) => !address.href.startsWith(url) && address.protocol !== 'blob:', (route) => {
+    const { pathname, host } = new URL(route.request().url());
+    if (host !== 'wzmzhcrxffcbsctagooj.supabase.co') return route.abort(); // The public scans do not load here.
+    if (!online) return route.abort();
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ headers });
+    asked.push(pathname);
+    if (pathname.endsWith('/token')) {
+      const isRight = route.request().postDataJSON().password === 'test-password';
+      return isRight
+        ? route.fulfill({ headers, json: { access_token: 'access', refresh_token: 'refresh', expires_in: 3600 } })
+        : route.fulfill({ headers, status: 400, json: { error_code: 'invalid_credentials' } });
+    }
+    if (pathname.includes('/list/')) return route.fulfill({ headers, json: CARDS.map(({ id }) => ({ name: `${id}.png`, updated_at: '1' })) });
+    if (pathname.includes('/authenticated/')) return route.fulfill({ headers, contentType: 'image/svg+xml', body: STAND_IN });
+    return route.fulfill({ headers, json: {} });
+  });
+  await page.goto(url);
+  await page.getByRole('button', { name: 'Start game' }).click();
+  assert.equal(asked.length, 0, 'nothing is asked before signing in');
+  const dialog = page.getByRole('dialog', { name: 'Card pictures' });
+  const openDialog = () => page.getByRole('button', { name: 'Card pictures' }).click();
+  const signIn = async (password: string) => {
+    await dialog.getByLabel('Email').fill('someone@example.com');
+    await dialog.getByLabel('Password').fill(password);
+    await dialog.getByRole('button', { name: 'Sign in' }).click();
+  };
+  await openDialog();
+  await shoot(page, 'pictures-sign-in');
+  await page.keyboard.press('Shift+E'); // Shortcuts pause.
+  await signIn('wrong');
+  await dialog.getByText('Wrong email or password.').waitFor();
+  await signIn('test-password');
+  await dialog.getByText('84 pictures found').waitFor();
+  await shoot(page, 'pictures-signed-in');
+  await page.keyboard.press('Escape');
+  const allShown = () => page.waitForFunction(() =>
+    [...document.querySelectorAll('.row .card, .hand .card, .piles .card')].every((card) => card.querySelector('img.ready[src^="blob:"]')));
+  await allShown();
+  await shoot(page, 'pictures');
+  const downloads = (): string[] => asked.filter((path) => path.includes('/authenticated/'));
+  assert(downloads().length < 30, 'only pictures of cards that were seen are downloaded');
+  assert.equal(new Set(downloads()).size, downloads().length, 'each once');
+
+  // Still signed in after a reload, without downloading again, and even without a connection.
+  const before = downloads().length;
+  await page.reload();
+  await allShown();
+  assert.equal(downloads().length, before);
+  online = false;
+  await page.reload();
+  await allShown();
+  await openDialog();
+  await dialog.getByText('cannot be reached').waitFor();
+  await dialog.getByRole('button', { name: 'Sign out' }).click();
+  await dialog.getByLabel('Email').waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('img[src^="blob:"]').count(), 0, 'signing out removes the pictures');
+  assert.equal(await page.evaluate(async () => (await caches.keys()).length), 0);
+  await check(page);
+  await page.close();
+  return 'private pictures: signed in, kept, shown offline and removed on signing out';
+}
+
 /** Every text card must fit its card, from the smallest hand card to the preview. */
 async function textCards(browser: Browser, url: string) {
   const { page, problems } = await open(browser, url, 1, 1366, 768, 'off');
@@ -1057,7 +1229,7 @@ async function textCards(browser: Browser, url: string) {
   }
   assert.deepEqual(problems, []);
   await page.close();
-  return 'text cards: all 53 fit at six sizes';
+  return 'text cards: all 84 fit at six sizes';
 }
 
 /** A real position with many Constructs, made busier still, at several sizes. */
@@ -1096,42 +1268,54 @@ async function crowded(browser: Browser, url: string) {
 
 const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM }); // Another Chromium, if set.
 try {
   const url = server.resolvedUrls!.local[0]!;
-  const results = await Promise.allSettled([
-    playByMouse(browser, url, 'laptop', 11, 1366, 768, 'working'),
-    playByMouse(browser, url, 'laptop-no-images', 17, 1366, 768, 'off'),
-    playByMouse(browser, url, 'phone', 12, 844, 390, 'blocked'),
-    playByMouse(browser, url, 'nemesis', 15, 1366, 768, 'working', 'nemesis'),
-    playByMouse(browser, url, 'nemesis-hard-phone', 16, 844, 390, 'blocked', 'nemesis-hard'),
-    nemesisTie(browser, url),
-    crowded(browser, url),
-    textCards(browser, url),
-    discardChoice(browser, url),
-    paidConstruct(browser, url),
-    playByKeyboard(browser, url, 13),
-    playByKeyboard(browser, url, 21, 'samael', true),
-    playByKeyboard(browser, url, 22, 'nemesis', true),
-    playByKeyboard(browser, url, 23, 'nemesis-hard', true),
-    shortcuts(browser, url),
-    motion(browser, url),
-    movement(browser, url),
-    newCardsWait(browser, url),
-    strips(browser, url),
-    nemesisTurn(browser, url),
-    carousels(browser, url),
-    carouselScrolling(browser, url),
-    smallThings(browser, url),
-    cardImages(browser, url),
-  ]);
-  for (const result of results) {
-    if (result.status === 'fulfilled') console.log(result.value);
-    else {
-      console.error(result.reason);
-      process.exitCode = 1;
+  const tests = [
+    () => playByMouse(browser, url, 'laptop', 11, 1366, 768, 'working'),
+    () => playByMouse(browser, url, 'laptop-no-images', 17, 1366, 768, 'off'),
+    () => playByMouse(browser, url, 'phone', 12, 844, 390, 'blocked'),
+    () => playByMouse(browser, url, 'nemesis', 15, 1366, 768, 'working', 'nemesis'),
+    () => playByMouse(browser, url, 'nemesis-hard-phone', 16, 844, 390, 'blocked', 'nemesis-hard'),
+    () => nemesisTie(browser, url),
+    () => crowded(browser, url),
+    () => textCards(browser, url),
+    () => discardChoice(browser, url),
+    () => paidConstruct(browser, url),
+    () => playByKeyboard(browser, url, 13),
+    () => playByKeyboard(browser, url, 21, 'samael', true),
+    () => playByKeyboard(browser, url, 22, 'nemesis', true),
+    () => playByKeyboard(browser, url, 23, 'nemesis-hard', true),
+    () => shortcuts(browser, url),
+    () => motion(browser, url),
+    () => movement(browser, url),
+    () => newCardsWait(browser, url),
+    () => strips(browser, url),
+    () => nemesisTurn(browser, url),
+    () => carousels(browser, url),
+    () => carouselScrolling(browser, url),
+    () => smallThings(browser, url),
+    () => cardImages(browser, url),
+    () => playByMouse(browser, url, 'expansion', 31, 1366, 768, 'off', 'samael', ALL_SETS),
+    () => playByMouse(browser, url, 'expansion-nemesis', 32, 1366, 768, 'working', 'nemesis', ALL_SETS),
+    () => playByMouse(browser, url, 'expansion-phone', 33, 844, 390, 'blocked', 'nemesis-hard', ALL_SETS),
+    () => playByKeyboard(browser, url, 34, 'nemesis', true, ALL_SETS),
+    () => expansionChoices(browser, url),
+    () => privatePictures(browser, url),
+  ].filter((test) => String(test).includes(only));
+  assert(tests.length > 0, 'no test has that name');
+  // A few at a time: with all of them at once, a small computer is too slow for the time limits.
+  const work = async () => {
+    for (let test = tests.shift(); test; test = tests.shift()) {
+      try {
+        console.log(await test());
+      } catch (error) {
+        console.error(String(test), error);
+        process.exitCode = 1;
+      }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: 2 * availableParallelism() }, work));
 } finally {
   await browser.close();
   await server.close();

@@ -31,9 +31,9 @@ button { cursor: pointer; }
 button:disabled { opacity: 0.5; cursor: default; }
 .buttons .primary, .panel > .primary { background: var(--gold); border-color: var(--gold); color: #201800; font-weight: 600; }
 
-.start { max-width: 440px; margin: 5vh auto; padding: 0 16px; display: grid; gap: 16px; }
+.start { max-width: 440px; margin: 2vh auto; padding: 0 16px; display: grid; gap: 10px; }
 .panel { padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.new-game { display: grid; gap: 12px; }
+.new-game { display: grid; gap: 10px; }
 .new-game h2 { font-size: 18px; color: var(--ink); }
 .new-game label { display: grid; gap: 4px; }
 .new-game fieldset { margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; display: grid; gap: 10px; }
@@ -92,6 +92,13 @@ main { flex: 1; min-width: 0; padding: var(--pad) clamp(14px, 3vw, 56px); displa
 /* A card on its way cannot be hovered. Clicks on it are handled in motion.tsx. */
 [data-moving] { pointer-events: none; }
 [data-moving] .badge.next { opacity: 0; }
+.pictures { width: min(420px, 90vw); }
+.pictures[open] { display: grid; gap: 12px; }
+.sign-in { display: grid; gap: 10px; }
+.sign-in label { display: grid; gap: 4px; }
+.sign-in input { padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.pictures details p { margin-top: 6px; }
+.quiet { justify-self: start; border: 0; background: none; color: var(--soft); text-decoration: underline; }
 /* Covers the table while the opponent's turn is shown, so that any click skips it. */
 .show { position: fixed; inset: 0; z-index: 7; cursor: pointer; }
 .reveal { --card: clamp(120px, 27vh, 230px); position: absolute; left: 50%; bottom: var(--pad); transform: translateX(-50%); display: flex; gap: 22px; align-items: center; width: min(720px, 70vw); padding: 14px 20px; border: 2px solid #ff5a3c; border-radius: 14px; background: var(--surface); box-shadow: 0 10px 40px #000d; font-size: 17px; pointer-events: none; animation: reveal 160ms ease-out; }
@@ -172,6 +179,8 @@ dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--
 .face .text.short { font-size: 13.2cqw; }
 .face .text.medium { font-size: 10.6cqw; }
 .face .text.long { font-size: 8.8cqw; }
+.face .text.longer { font-size: 6.9cqw; }
+.face .text.longest { font-size: 6.4cqw; }
 .face .worth { margin-top: auto; color: var(--gold); font-size: 10.5cqw; font-weight: 700; line-height: 1; }
 .amount { white-space: nowrap; }
 .text .amount { font-weight: 700; }
@@ -184,10 +193,12 @@ dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--
 .cropped .name { font-size: 9.6cqw; }
 .cropped .cost { font-size: 11.5cqw; }
 /* Long texts fade out at the edge. The preview shows them in full. */
-.cropped .text:is(.tiny, .short, .medium, .long) { flex: 1; margin: 0; text-align: left; min-height: 0; overflow: hidden; font-size: 10cqw; mask-image: linear-gradient(#000 calc(100% - 10cqw), transparent); }
+.cropped .text:is(.tiny, .short, .medium, .long, .longer, .longest) { flex: 1; margin: 0; text-align: left; min-height: 0; overflow: hidden; font-size: 10cqw; mask-image: linear-gradient(#000 calc(100% - 10cqw), transparent); }
 .cropped .text.tiny:nth-child(n) { font-size: 17cqw; }
 .card.empty { display: flex; align-items: center; justify-content: center; color: var(--soft); border: 1px dashed var(--line); }
 /* The Nemesis is about to take these. */
+.card.fate { box-shadow: 0 0 0 3px #c08bff, 0 0 26px 4px #c08bff; opacity: 1; }
+.badge.fate-now { background: #7a3fd0; color: #fff; }
 .card.targeted { box-shadow: 0 0 0 3px #ff5a3c, 0 0 18px #ff5a3c; }
 .card.live { cursor: pointer; box-shadow: 0 0 0 2px var(--gold); }
 .card.live:hover { box-shadow: 0 0 0 3px var(--gold), 0 0 14px var(--gold); }
@@ -239,6 +250,7 @@ dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--
 .message button:not(.card) { padding: 2px 14px; border: 1px solid var(--gold); border-radius: 6px; background: var(--surface); }
 .from-discard { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); z-index: 4; width: min(900px, 96%); max-height: 46vh; overflow: auto; padding: 10px 14px 14px; border: 1px solid #c08bff; border-radius: 10px; background: var(--surface); box-shadow: 0 6px 26px #000c; }
 .from-discard p { margin-bottom: 8px; }
+.from-discard > div + div { margin-top: 12px; }
 
 .mine { flex: 1; display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 14px; }
 .mine .side { display: flex; flex-direction: column; gap: 8px; }
@@ -250,7 +262,7 @@ dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--
 .end .totals { margin: 0 12px; }
 .end .totals small { display: inline; }
 
-aside { position: fixed; z-index: 5; top: 0; right: 0; bottom: 0; width: min(300px, 90vw); padding: 10px; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; background: var(--bg); border-left: 1px solid var(--line); box-shadow: -6px 0 26px #000a; }
+aside { position: fixed; z-index: 5; top: 0; right: 0; bottom: 0; width: min(300px, 90vw); padding: 10px; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 8px; background: var(--bg); border-left: 1px solid var(--line); box-shadow: -6px 0 26px #000a; }
 .log { overflow: auto; list-style: none; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); font-size: 12px; }
 .log .turn { position: sticky; top: -8px; margin: 10px -10px 4px; padding: 4px 10px; border-block: 1px solid var(--line); background: #2a3240; font-weight: 700; }
 .log .turn:first-child { margin-top: -8px; }

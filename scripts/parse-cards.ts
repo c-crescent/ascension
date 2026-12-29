@@ -1,7 +1,8 @@
 import { parse } from 'csv-parse/sync';
 import { FIXED_QUANTITIES } from '../src/data/quantities.ts';
 import { CARD_TYPES, FACTIONS } from '../src/data/types.ts';
-import type { CardDef, Cost, Pile } from '../src/data/types.ts';
+import type { CardSet } from '../src/data/sets.ts';
+import type { CardDef, Cost, Pile, SetId } from '../src/data/types.ts';
 
 const COLUMNS = [
   'Edition',
@@ -55,7 +56,7 @@ function parseCost(row: Row): Cost {
   }
 }
 
-function parseRow(row: Row): CardDef {
+function parseRow(row: Row): Omit<CardDef, 'set'> {
   if (row.Name === '') throw new Error('Name is blank');
   if (row['Card Text'] === '') throw new Error('Card Text is blank');
 
@@ -96,7 +97,7 @@ function parseRow(row: Row): CardDef {
 }
 
 /** Turns the all-sets CSV into card definitions for one edition. Throws on any bad row. */
-export function parseCards(csv: string, edition: string): CardDef[] {
+export function parseCards(csv: string, edition: string): Omit<CardDef, 'set'>[] {
   const rows: Row[] = parse(csv, {
     bom: true,
     trim: true,
@@ -124,4 +125,22 @@ export function parseCards(csv: string, edition: string): CardDef[] {
     });
   if (cards.length === 0) throw new Error(`No cards found for edition "${edition}"`);
   return cards;
+}
+
+/**
+ * The cards of several sets, in the order given. Only base sets bring starter and always-available
+ * cards: the other sets print the same ones again.
+ */
+export function parseSets(csv: string, sets: readonly CardSet[]): CardDef[] {
+  const owners = new Map<string, SetId>();
+  return sets.flatMap(({ id: set, name, base }) =>
+    parseCards(csv, name)
+      .filter(({ pile }) => base || pile === 'center')
+      .map(({ id, ...card }) => {
+        const owner = owners.get(id);
+        if (owner !== undefined) throw new Error(`Card "${card.name}" is in both ${owner} and ${set}`);
+        owners.set(id, set);
+        return { id, set, ...card };
+      }),
+  );
 }

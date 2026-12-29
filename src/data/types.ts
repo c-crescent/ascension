@@ -6,11 +6,15 @@ export type Faction = (typeof FACTIONS)[number];
 
 export type Cost = { runes: number } | { power: number };
 
+export const SET_IDS = ['fourth-edition', 'return-of-the-fallen'] as const;
+export type SetId = (typeof SET_IDS)[number];
+
 /** center: shuffled deck. starter: the player's first deck. always: the always-available piles. */
 export type Pile = 'center' | 'starter' | 'always';
 
 export interface CardDef {
   id: string;
+  set: SetId;
   name: string;
   type: CardType;
   faction: Faction | null;

@@ -247,7 +247,7 @@ export function prepareMotion(
         return;
       }
 
-      const isOnTable = to === 'hand' || to === 'played' || to === 'constructs' || to === 'row';
+      const isOnTable = to === 'hand' || to === 'played' || to === 'constructs' || to === 'trophies' || to === 'row';
       if (isOnTable) {
         const element = find(card);
         if (!element) return; // The hand gives way to the result when the game ends.
