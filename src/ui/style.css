@@ -161,16 +161,28 @@ dialog form button, aside > button { padding: 5px 14px; border: 1px solid var(--
 /* Room for the line of notes, and for a second line of what the opponent did. */
 .game:has(.with-event) { --notes: 14px; }
 /* With Storm of Souls: a fourth pile, and the current Event above the Runes. */
-.with-event { grid-template-columns: auto minmax(0, 1fr) auto; }
-.with-event .piles { gap: 6px; }
+/* The Runes and the Event above them are in the middle of the screen, with equal room on both sides. */
+/* --counts: half the width of the counts with an Honor Pool of three digits, and the gaps. */
+.with-event { --pile-crop: var(--crop); --gap-x: clamp(10px, 1.4vw, 30px); --counts: calc(273px + var(--gap-x)); grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); }
+/* On a narrow screen the four piles shrink a little, so they never push the counts aside. */
+.with-event .piles { --crop: min(var(--pile-crop), calc((clamp(1100px, 100vw, 1760px) / 2 - clamp(14px, 3vw, 56px) - var(--counts)) / 4)); gap: 5px; }
 .with-event .decks { gap: 11px; }
-.with-event .resources { display: grid; grid-template-columns: repeat(3, auto); justify-content: center; gap: 4px clamp(14px, 1.6vw, 30px); }
+.with-event .resources { display: grid; grid-template-columns: 1fr auto 1fr; gap: 4px var(--gap-x); }
+.with-event .resource { gap: 6px; }
+.with-event .resource:first-child { justify-self: end; }
 .with-event .resource { grid-row: 2; }
 .with-event .resource.runes { min-width: 0; }
 .with-event .resource .icon { flex: none; width: 34px; height: 34px; }
 /* A line of its own, always there, so nothing moves when a note comes or goes. */
 .with-event .notes { grid-area: 3 / 1 / 4 / -1; min-height: 14px; text-align: center; color: var(--soft); font-size: 12px; line-height: 14px; }
-.with-event .resource small { line-height: 1.15; }
+.with-event .resource small { font-size: 12px; line-height: 1.15; }
+@media (max-width: 1300px) {
+  .with-event { --counts: 254px; gap: 8px; }
+  .with-event .resource b { font-size: 27px; }
+  .with-event .resource .icon { width: 27px; height: 27px; }
+  .with-event .decks { gap: 5px; }
+  .with-event .pile { font-size: 11px; }
+}
 /* As wide as it likes: nothing is beside it in this row. */
 .event-strip { grid-area: 1 / 2; justify-self: center; width: calc(var(--crop) * 1.95); height: calc(var(--crop) * 0.47); margin-inline: -120px; padding: 0; border: 0; border-radius: 7px; background: none; }
 .event-art { position: relative; display: grid; place-items: center; height: 100%; overflow: hidden; border: 1px solid var(--tint, #8b95a5); border-radius: inherit; }
