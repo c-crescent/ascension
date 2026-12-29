@@ -79,9 +79,10 @@ and the start screen in `App.tsx`. Then add it to `tests/random-games.test.ts`.
 
 ## Putting the game on GitHub Pages
 
-`.github/workflows/pages.yml` tests, builds and publishes the game. It only runs when started by hand,
-never on a push. To set it up once: repository **Settings > Pages > Source: GitHub Actions**. Then run
-**Actions > Deploy to GitHub Pages > Run workflow**.
+`.github/workflows/pages.yml` tests, builds and publishes the game on every push to `main`. If the
+type check or a unit test fails, the site stays as it was. The browser games are not part of it, so run them
+before pushing. To set it up once: repository **Settings > Pages > Source: GitHub Actions**. To publish
+without a push: **Actions > Deploy to GitHub Pages > Run workflow**.
 
 That build sets `VITE_SCANS=off`, which leaves out the card scans and their switch, so visitors only see
 text cards. There is no permission to show the scans publicly. A normal build still has them.

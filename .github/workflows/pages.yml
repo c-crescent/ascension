@@ -1,7 +1,11 @@
 name: Deploy to GitHub Pages
 
-# Only by hand: Actions > Deploy to GitHub Pages > Run workflow. Pushing never publishes the game.
-on: workflow_dispatch
+# Every push to main publishes the game, if the checks pass. It can also be started by hand:
+# Actions > Deploy to GitHub Pages > Run workflow.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
