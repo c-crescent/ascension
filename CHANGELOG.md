@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0 (2026-12-29)
+
+Immortal Heroes, and card sets in three packages.
+
+- All Immortal Heroes cards: 36 in the center deck (69 copies), 21 Soul Gems (40 copies) and the New Event, with their
+  rules enforced
+- Soul Gems: a Hero's effect you can use this turn. The ones you hold glow beside your Trophies
+- Ongoing Trophies stay in front of you: Akam with three Wishes, Growmites and Kythis
+- Five more Events, and an optional Event pile: the Events get their own pile, and New Event cards turn them up
+- The sets are now three packages, each with a switch: Fourth Edition + Return of the Fallen, Storm of Souls + Immortal
+  Heroes, and Eternal. At least one has to be on. A first game has the first and Eternal
+- Your earlier choice is kept: a package is on if any of its sets was
+- Games saved in 0.2, 0.3 and 0.4 can be continued, with the sets and cards they started with
+- Corrected Energy Monk, Hedron Pyromaniac and two Trophy Monsters in the card list, and added the New Event card
+
 ## 0.4.1 (2026-12-29)
 
 - With Storm of Souls, the current Event and the counts below it are in the middle of the screen

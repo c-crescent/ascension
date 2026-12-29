@@ -39,6 +39,23 @@ it('explains choices from Monsters and Rocket Courier', () => {
   });
 });
 
+it('explains the choices of Immortal Heroes', () => {
+  const sets = ['fourth-edition', 'storm-of-souls', 'immortal-heroes'] as const;
+  const ask = (state: GameState) => describePrompt(state, state.pending!).text;
+  const played = (id: string, layout = {}) => ask(act(arrange({ sets, hand: [id], ...layout }), 'playCard', id));
+  const used = (id: string, layout: object) => act(arrange({ sets, ...layout }), 'useCard', id);
+  const acquired = (event: string, id: string) => ask(act(arrange({ sets, event, row: [id], runes: 9 }), 'acquire', id));
+  expect(played('soulshaper')).toBe('You may banish Soulshaper or a card from your Hand to gain a Soul Gem.');
+  expect(played('aaron-the-godslayer')).toBe('Defeat a Monster for free.');
+  expect(played('watchmakers-altar', { discard: ['recyclicrab'] })).toBe('You may put Recyclicrab from your Discard Pile into your Hand.');
+  expect(ask(used('akam-the-genie', { trophies: ['akam-the-genie'] }))).toBe('Akam, the Genie: use a Wish. You have 3 left.');
+  expect(ask(used('fanatic', { trophies: ['fanatic'], event: 'souls-unbound', hand: ['militia'] }))).toBe('Discard a card to gain a Soul Gem.');
+  expect(ask(used('fanatic', { trophies: ['fanatic'], event: 'the-great-eclipse', hand: ['arha-initiate'] }))).toBe('Name a Hero. It is also Lifebound this turn.');
+  expect(ask(choose(used('fanatic', { trophies: ['fanatic'], event: 'moment-of-clarity', hand: ['militia'] }), 'militia'))).toBe('Acquire a Mystic for free. It goes into your Hand.');
+  expect(acquired('cosmic-protocol', 'hedron-cannon')).toBe('Cosmic Protocol: put Hedron Cannon into play?');
+  expect(acquired('moment-of-clarity', 'arha-initiate')).toBe('Moment of Clarity: draw a card?');
+});
+
 it("sums up Samael's turn, and says nothing after an extra turn", () => {
   const start = arrange({ row: ROW, constructs: ['tablet-of-times-dawn'] });
   expect(opponentSummary(start)).toBeNull();

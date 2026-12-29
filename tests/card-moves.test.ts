@@ -35,14 +35,15 @@ it.each(['samael', 'nemesis', 'nemesis-hard'] as const)('explains every card in 
   for (let seed = 0; seed < 150; seed++) {
     const honorPool = seed % 2 ? 50 : 200; // Long games empty the center deck.
     const sets = [WITH_FALLEN, ALL_SETS, BASE_SETS][seed % 3]!;
-    let before = newGame(seed, mode, honorPool, sets);
+    const eventPile = sets === ALL_SETS && seed % 2 === 1;
+    let before = newGame(seed, mode, honorPool, sets, eventPile);
     playRandomGame(seed, (['anything', 'busy', 'saver'] as const)[Math.floor(seed / 3) % 3]!, (after, action) => {
       const moves = cardMoves(before, after, action);
       const found = problem(before, after, moves);
       if (found) throw new Error(`Seed ${seed}, ${JSON.stringify(action)}: ${found}`);
       for (const { stage } of moves) seen.add(stage);
       before = after;
-    }, mode, honorPool, sets);
+    }, mode, honorPool, sets, eventPile);
   }
   expect(STAGES.filter((stage) => !seen.has(stage))).toEqual(mode === 'samael' ? ['lose'] : []);
 }, 60_000);

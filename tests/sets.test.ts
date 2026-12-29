@@ -110,6 +110,17 @@ it.each(SAVES_03.map(({ save, position }) => [save.mode, save, position] as cons
   },
 );
 
+const SAVES_04 = JSON.parse(readFileSync(new URL('./fixtures/saves-0.4.json', import.meta.url), 'utf8')) as typeof SAVES_03;
+
+it.each(SAVES_04.map(({ save, position }) => [save.mode, save, position] as const))(
+  'loads a game saved in 0.4 against %s to the same position',
+  (_mode, save, position) => {
+    const session = deserialize(JSON.stringify(save));
+    expect([session!.sets, session!.eventPile]).toEqual([ALL_SETS.slice(0, 4), false]);
+    expect(current(session!)).toMatchObject(position);
+  },
+);
+
 const OLD_SAVES = JSON.parse(readFileSync(new URL('./fixtures/saves-0.2.json', import.meta.url), 'utf8')) as {
   save: { mode: string };
   position: object;

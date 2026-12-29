@@ -2,7 +2,7 @@
 
 Two things for the *Ascension* deckbuilding game:
 
-- **A solo browser game** with the Fourth Edition, Return of the Fallen, Storm of Souls and Eternal cards (version 0.4)
+- **A solo browser game** with the Fourth Edition, Return of the Fallen, Storm of Souls, Immortal Heroes and Eternal cards (version 0.5)
 - **Card data:** 1,189 card entries across 26 sets, theme packs and promos
 
 ## Files
@@ -15,6 +15,7 @@ Two things for the *Ascension* deckbuilding game:
 | `docs/ascension_4th_edition_rules.md` | Short summary of the Fourth Edition rulebook, written for AI agents |
 | `docs/return_of_the_fallen_rules.md` | What the Return of the Fallen expansion adds, with every ruling |
 | `docs/storm_of_souls_rules.md` | The same for Storm of Souls: Events, Trophies and the Fanatic |
+| `docs/immortal_heroes_rules.md` | The same for Immortal Heroes: Soul Gems, Ongoing Trophies and the Event pile |
 | `docs/eternal_rules.md` | How the Eternal add-on fits in with the other sets |
 | `docs/PLAYING.md` | How to play the browser game |
 | `docs/DEVELOPMENT.md` | How the browser game is built, tested and released |
@@ -25,7 +26,7 @@ Two things for the *Ascension* deckbuilding game:
 
 ## Simulator
 
-A browser game for solo play against Samael (official solo rules) or the Nemesis ([fan-made variant by mo7189](docs/SIMULATOR_HANDOFF.md#nemesis-mode), with a hard mode), using the Fourth Edition cards. The Eternal add-on is on by default, and Return of the Fallen and Storm of Souls are optional expansions. Card pictures load from the Ascension Game Database; a switch in the game turns them off.
+A browser game for solo play against Samael (official solo rules) or the Nemesis ([fan-made variant by mo7189](docs/SIMULATOR_HANDOFF.md#nemesis-mode), with a hard mode), with three packages of cards to switch on or off: Fourth Edition with Return of the Fallen, Storm of Souls with Immortal Heroes, and Eternal. The first and the last are on by default. Card pictures load from the Ascension Game Database; a switch in the game turns them off.
 
 With [Node.js](https://nodejs.org/) 22.12 or newer:
 

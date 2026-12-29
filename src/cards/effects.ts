@@ -779,7 +779,7 @@ export const EFFECTS: Readonly<Record<string, CardEffect>> = {
       },
     ],
   },
-  'soul-shaper': {
+  'soulshaper': {
     steps: (state, source) => [
       { do: 'banish', from: eventIs(state, 'void') ? 'handOrDiscard' : 'hand', orPlayed: source, optional: true, then: [{ do: 'gain', gems: 1 }] },
     ],

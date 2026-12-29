@@ -185,7 +185,7 @@ function offerToMove(state: GameState, card: CardId, isMechana: boolean, event: 
   if (event !== null) {
     const { id } = definition(state, event);
     if (id === 'cosmic-protocol' && isMechana) add(event, 'play');
-    if (id === 'the-great-eclipse' && definition(state, card).faction === 'lifebound') add(event, 'deckTop');
+    if (id === 'the-great-eclipse' && definition(state, card).type === 'hero' && definition(state, card).faction === 'lifebound') add(event, 'deckTop');
   }
   if (offers.length < 2) {
     state.steps.unshift(...offers);

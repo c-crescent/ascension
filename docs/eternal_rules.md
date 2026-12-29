@@ -1,7 +1,8 @@
 # Ascension: Eternal add-on, rules brief
 
 *Ascension Eternal* (2020) is a two-player starter box with 43 different center deck cards, mostly reprints. In
-this simulator it is an add-on to the [Fourth Edition rules](ascension_4th_edition_rules.md), and on by default.
+this simulator it is an add-on to the [Fourth Edition rules](ascension_4th_edition_rules.md), and on by default. It can
+also be played alone.
 **[default]** marks a choice made while building.
 
 ## Shared cards
@@ -13,14 +14,14 @@ It adapts to the other sets (project owner):
 - If that other set is off, Eternal brings the card itself, with its own number of copies.
 - The same will apply to sets added later.
 
-| Sets with Fourth Edition | Center deck without Eternal | With Eternal |
+| Other packages | Center deck without Eternal | With Eternal |
 |---|---|---|
-| None | 100 | 163 |
-| Return of the Fallen | 165 | 220 |
-| Storm of Souls | 201 | 252 |
-| Both | 266 | 309 |
+| None | | 77 |
+| Fourth Edition + Return of the Fallen | 165 | 220 |
+| Storm of Souls + Immortal Heroes | 170 | 233 |
+| Both | 335 | 376 |
 
-It shares 9 cards with Fourth Edition, 4 with Return of the Fallen and 7 with Storm of Souls. They cost and do the same in
+It shares 9 cards with Fourth Edition, 4 with Return of the Fallen, 7 with Storm of Souls and 1 with Immortal Heroes. They cost and do the same in
 both versions. The Cultist, Mystic, Heavy Infantry and starter cards are not added again.
 
 ## Keywords

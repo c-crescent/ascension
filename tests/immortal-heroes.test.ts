@@ -194,12 +194,12 @@ const TESTS: Record<string, () => void> = {
     expect(all(state)).toEqual([1, 1, 1, 1]);
     expect(all(act(state, 'playCard', 'wolf-acolyte'))).toEqual([3, 2, 2, 3]); // The Wolf gives a Rune and a card.
   },
-  'soul-shaper'() {
-    const asked = play('soul-shaper', { hand: ['militia'], discard: ['apprentice'] });
-    expect([options(asked), asked.pending!.optional]).toEqual([['militia', 'soul-shaper'], true]);
-    for (const id of ['militia', 'soul-shaper']) expect(gems(choose(asked, id))).toEqual([GEM]);
-    expect(choose(asked, 'soul-shaper').played).toEqual([]);
-    expect(options(play('soul-shaper', { discard: ['apprentice'], event: 'annihilation' }))).toEqual(['apprentice', 'soul-shaper']);
+  'soulshaper'() {
+    const asked = play('soulshaper', { hand: ['militia'], discard: ['apprentice'] });
+    expect([options(asked), asked.pending!.optional]).toEqual([['militia', 'soulshaper'], true]);
+    for (const id of ['militia', 'soulshaper']) expect(gems(choose(asked, id))).toEqual([GEM]);
+    expect(choose(asked, 'soulshaper').played).toEqual([]);
+    expect(options(play('soulshaper', { discard: ['apprentice'], event: 'annihilation' }))).toEqual(['apprentice', 'soulshaper']);
   },
   'souls-unbound'() {
     const event = 'souls-unbound';
@@ -240,6 +240,7 @@ const TESTS: Record<string, () => void> = {
     const after = choose(asked, 'wolf-shaman');
     expect([names(after, after.deck).at(-1), effects(after)]).toEqual(['wolf-shaman', 1]);
     expect(act(arrange({ event, row: ['arha-initiate'], runes: 9 }), 'acquire', 'arha-initiate').pending).toBeNull();
+    expect(act(arrange({ event, row: ['the-world-tree'], runes: 9 }), 'acquire', 'the-world-tree').pending).toBeNull(); // Only Heroes.
     // A Hero played before and one still to come both count.
     const named = fanatic(event, { played: ['wolf-acolyte'], hand: ['demon-slayer', 'demon-slayer', 'spider-witch'] });
     expect(options(named)).toEqual(['demon-slayer', 'mystic']);

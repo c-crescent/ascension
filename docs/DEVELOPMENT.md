@@ -8,7 +8,7 @@ TypeScript, Vite and Preact. The game has no backend; only the owner's private c
 | Command | What it does |
 |---|---|
 | `npm run dev` | Runs the game locally |
-| `npm test` | Unit tests, including thousands of random games with every opponent and every choice of sets |
+| `npm test` | Unit tests, including thousands of random games with every opponent and every choice of packages |
 | `npm run typecheck` | Checks types. `dev`, `build` and `test` do not |
 | `npm run build` | Builds the site into `dist/` |
 | `npm run test:browser` | Plays full games in Chromium with stand-in pictures. Add `-- <folder>` for screenshots, and a test's name after it to run only that one |
@@ -47,7 +47,7 @@ The browser test needs Chromium: `npx playwright-core install chromium`. To use 
    holds the options, and `choose` is the only legal action.
 4. The screen draws the state and sends actions. A save is only the settings and actions, and
    loading replays them.
-5. `state.event` is the current Event, and `state.trophies` the cards in front of the player. `useCard` uses a Trophy.
+5. `state.event` is the current Event, and `state.trophies` the cards in front of the player. `useCard` uses a Trophy or a Soul Gem.
 6. A card that enters the center row adds its Fate to `state.fates`. `runSteps` does them once the current
    action is finished. A choice between things that are not cards is a `chooseOne` step, answered with `pick`.
 
@@ -62,7 +62,7 @@ The browser test needs Chromium: `npx playwright-core install chromium`. To use 
 - Automatic tests never contact the image site or the picture storage.
 - The storage's secret key never goes in the game or the repository. Neither do card pictures.
 - Changing the order of random draws, or what is legal, breaks old saves. If you do, raise
-  `SAVE_VERSION` in `session.ts`. `tests/sets.test.ts` loads games saved in 0.2 and 0.3 to catch this.
+  `SAVE_VERSION` in `session.ts`. `tests/sets.test.ts` loads games saved in 0.2, 0.3 and 0.4 to catch this.
 
 ## Common changes
 
@@ -74,8 +74,9 @@ fails if one is missing.
 **An opponent:** add it to `OpponentMode` in `state.ts`, `OPPONENTS` in `opponents.ts`, `src/names.ts`
 and the start screen in `App.tsx`. Then add it to `tests/random-games.test.ts`.
 
-**A card set:** add it to `SET_IDS` in `types.ts` and to the end of `SETS` in `sets.ts`, and write a note for it
-in `App.tsx`. The start screen, saves and center deck follow from that. A set starts switched off unless it is `suggested`. Then add an effect and a test for
+**A card set:** add it to `SET_IDS` in `types.ts` and to the end of `SETS` in `sets.ts`. Then put it in one of the
+`PACKAGES` there, or give it one of its own with a note in `App.tsx`. The start screen, saves and center deck follow from
+that. A package starts switched off unless it is `suggested`. A saved game may have a mix of sets that no package gives. Then add an effect and a test for
 each card. See "Adding other sets later" in the handoff. A new set must not change the deck of a saved game that does not
 use it.
 
@@ -85,6 +86,10 @@ everything else reads a card. Effects belong to the ID, so all versions share th
 
 **An Event:** what it does while it is current is wherever `currentEvent()` is asked for. Call `logEventEffect` there, so
 the screen can show that it did something. What the Fanatic does with it is the Event's `trophy` in `effects.ts`.
+`state.eventPile` is null unless the Events have their own pile.
+
+**A Soul Gem:** its card type is `soul gem`, and its ID starts with `gem-`, because the Hero of the same name is another
+card. `gainGems` in `zones.ts` takes them from the pile.
 
 ## Private card pictures
 
@@ -94,7 +99,7 @@ meant to be public: access is decided by the bucket's policy (`SELECT` on `stora
 users, that bucket only), and sign-ups are off.
 
 - Files sit at the top of the bucket, named after the card's ID: `lunar-stag.png`. PNG, JPG and WebP work.
-  Eternal's versions end in `-eternal`: `shadow-star-eternal.png`. Without one, the other set's picture of the card shows.
+  Soul Gems start with `gem-`: `gem-wolf-shaman.png`. Eternal's versions end in `-eternal`: `shadow-star-eternal.png`. Without one, the other set's picture of the card shows.
 - Pictures of Events are sideways. The strip on the table shows a band from the middle.
 - To replace a picture, upload it under the same name. Devices fetch it again at the next visit.
 - Order: private picture, linked scan (not in the public build), text card. The game never waits.
