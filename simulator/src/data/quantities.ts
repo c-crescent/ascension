@@ -1,0 +1,11 @@
+/**
+ * Quantities the CSV does not give, from the Fourth Edition rulebook (p1 and p3).
+ * Starter quantities are per player.
+ */
+export const FIXED_QUANTITIES: Readonly<Record<string, number>> = {
+  apprentice: 8,
+  militia: 2,
+  mystic: 20,
+  'heavy-infantry': 20,
+  cultist: 1,
+};

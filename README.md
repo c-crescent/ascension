@@ -10,7 +10,8 @@ Card data for the *Ascension* deckbuilding game: 1,188 card entries across 26 se
 | `ascension_all_sets_cards.csv` | The same card list as plain CSV |
 | `ascension_4th_edition_cards.csv` | Fourth Edition only (53 cards) |
 | `ascension_4th_edition_rules.md` | Short summary of the Fourth Edition rulebook, written for AI agents |
-| `SIMULATOR_HANDOFF.md` | Plan for a solo browser-based simulator, starting with the Fourth Edition (not built yet) |
+| `SIMULATOR_HANDOFF.md` | Plan for a solo browser-based simulator, starting with the Fourth Edition |
+| `simulator/` | The simulator itself. So far it only imports and lists the cards |
 
 ## How values were chosen
 

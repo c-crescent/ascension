@@ -1,6 +1,10 @@
 # Handoff: browser-based Ascension simulator
 
-Status: nothing is built yet. This repo holds only card data and docs.
+Status: step 1 of the build order is done (project setup, card import, data tests). It lives in
+`simulator/`. There are no game rules or real interface yet; step 2 is next.
+
+Run from `simulator/`: `npm install`, then `npm run dev`, `npm test`, `npm run typecheck` or
+`npm run build`. Each one re-imports the cards from the CSV first.
 
 Decided by the project owner: solo play only, two separate opponent modes (Samael and Nemesis), private use (not public), built in this repo.
 
@@ -19,7 +23,7 @@ the rulebook. Follow them unless told otherwise, and keep them easy to change.
 | File | Use |
 |---|---|
 | `ascension_4th_edition_rules.md` | Rules, setup, timing, edge cases, solo variant |
-| `ascension_4th_edition_cards.csv` | The 53 card definitions. UTF-8 with a BOM; some fields contain commas, so use a CSV parser |
+| `ascension_all_sets_cards.csv` | Source of the 53 card definitions: rows where `Edition` is `Fourth Edition`. Imported by `simulator/scripts/import-cards.ts` |
 | `README.md` | Column meanings and known data gaps |
 
 ## Scope of the first version
@@ -130,10 +134,12 @@ turn in five. That is how the variant works, not a bug.
 
 - 53 definitions: 2 starter, 3 always available, 48 in the center deck.
 - The copy counts of the 48 add up to 100. Assert this in a test.
-- `Copies in Center Deck` is blank for the other five. Use: Apprentice 8 and Militia 2;
+- `Copies in Center Deck` says `starter` or `always available` for the other five. Their
+  quantities are in `simulator/src/data/quantities.ts`: Apprentice 8 and Militia 2;
   Mystic 20; Heavy Infantry 20; Cultist 1, which never leaves.
-- Monsters have no end-game Honor value. The Fourth Edition CSV gives their reward only in
-  `Card Text`; `ascension_all_sets_cards.csv` also has a `Monster Honor Reward` column.
+- Monsters have no end-game Honor value. Their reward is in `Monster Honor Reward`.
+- `ascension_4th_edition_cards.csv` has the same values but lacks that column and the
+  `starter` / `always available` labels, so the simulator does not use it.
 
 ## Card images
 
@@ -195,7 +201,7 @@ More defaults where the rulebook is silent:
 
 ## Build order
 
-1. Project setup, CSV import, card definitions, data tests.
+1. **Done.** Project setup, CSV import, card definitions, data tests.
 2. Engine: zones, setup, turn flow, resources, acquire, defeat, row slide and refill,
    reshuffles, Samael's turn, game end and scoring. Vanilla cards only.
 3. Pending decisions, then all remaining card effects.
