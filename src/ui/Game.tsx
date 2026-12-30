@@ -94,52 +94,8 @@ function PileFace({ state, cards, place, label, count }: {
   );
 }
 
-/** A pile on the table. Opens a list of its cards by name, never in deck order. */
-function Pile({ title, label, state, cards, place }: {
-  title: string;
-  label: string;
-  state: GameState;
-  cards: readonly CardId[];
-  place: Place;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const counts = new Map<string, number>();
-  for (const card of cards) {
-    const { name } = definition(state, card);
-    counts.set(name, (counts.get(name) ?? 0) + 1);
-  }
-  return (
-    <>
-      <button type="button" class={`pile ${place}`} data-place={place} onClick={() => dialog.current?.showModal()}>
-        <PileFace state={state} cards={cards} place={place} label={label} />
-      </button>
-      <dialog
-        ref={dialog}
-        aria-label={title}
-        onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
-      >
-        <h2>
-          {title} ({cards.length})
-        </h2>
-        {cards.length === 0 && <p class="hint">Empty</p>}
-        <ul>
-          {[...counts].sort(([a], [b]) => a.localeCompare(b)).map(([cardName, count]) => (
-            <li key={cardName}>
-              {cardName}
-              {count > 1 && ` ×${count}`}
-            </li>
-          ))}
-        </ul>
-        <form method="dialog">
-          <button type="submit">Close</button>
-        </form>
-      </dialog>
-    </>
-  );
-}
-
-/** A pile beside the center deck. Opens its cards as a carousel. */
-function OpenPile({ title, label = title, state, cards, place, counts = false }: {
+/** A pile that can be looked through. Opens its cards as a carousel. */
+function OpenPile({ title, label = title, state, cards, place, counts = false, secretOrder = false }: {
   title: string;
   /** Shorter, where there is little room. */
   label?: string;
@@ -148,6 +104,8 @@ function OpenPile({ title, label = title, state, cards, place, counts = false }:
   place: Place;
   /** Counts up when it grows. */
   counts?: boolean;
+  /** Shows the cards by name, so the order they will be drawn in stays hidden. */
+  secretOrder?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -155,7 +113,7 @@ function OpenPile({ title, label = title, state, cards, place, counts = false }:
       <button type="button" class={`pile ${place}`} data-place={place} aria-label={`${title}: ${cards.length}`} onClick={() => setOpen(true)}>
         <PileFace state={state} cards={cards} place={place} label={label} count={counts && <Count value={cards.length} state={state} />} />
       </button>
-      {open && <Carousel title={title} state={state} cards={cards} onClose={() => setOpen(false)} />}
+      {open && <Carousel title={title} state={state} cards={cards} byName={secretOrder} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -708,8 +666,8 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
                 <section class="side" aria-label="Your piles">
                   <Totals state={state} side="player" />
                   <div class="own">
-                    <Pile place="deck" title="Your Deck" label="Deck" state={state} cards={state.deck} />
-                    <Pile place="discard" title="Discard Pile" label="Discard" state={state} cards={state.discard} />
+                    <OpenPile place="deck" title="Your Deck" label="Deck" state={state} cards={state.deck} secretOrder />
+                    <OpenPile place="discard" title="Discard Pile" label="Discard" state={state} cards={state.discard} />
                   </div>
                 </section>
                 {result ? (
