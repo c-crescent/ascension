@@ -1481,7 +1481,7 @@ async function privatePictures(browser: Browser, url: string) {
   await page.goto(url);
   await page.getByRole('button', { name: 'Start game' }).click();
   assert.equal(asked.length, 0, 'nothing is asked before signing in');
-  const dialog = page.getByRole('dialog', { name: 'Pictures and sounds' });
+  const dialog = page.getByRole('dialog', { name: 'Private pictures and sounds' });
   const openDialog = () => inSettings(page, (menu) => menu.getByRole('button', { name: 'Open private' }).click());
   const signIn = async (password: string) => {
     await dialog.getByLabel('Email').fill('someone@example.com');
@@ -1600,7 +1600,7 @@ async function soundsAndSettings(browser: Browser, url: string) {
 
   await button.click();
   await menu.getByRole('button', { name: 'Open private' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Pictures and sounds' });
+  const dialog = page.getByRole('dialog', { name: 'Private pictures and sounds' });
   await dialog.getByLabel('Email').fill('someone@example.com');
   await dialog.getByLabel('Password').fill('test-password');
   await dialog.getByRole('button', { name: 'Sign in' }).click();

@@ -5,6 +5,7 @@ import { definition } from '../engine/state.ts';
 import { Card } from './Card.tsx';
 import { PreviewContext } from './preview.tsx';
 import { useScroller } from './scroller.ts';
+import { WindowTitle } from './Window.tsx';
 
 /** The cards here are already large, and a preview would open behind the dialog. */
 const NO_PREVIEW = { show: () => {}, hide: () => {} };
@@ -46,9 +47,9 @@ export function Carousel({ title, state, cards, byName = false, onClose }: {
       onWheel={onWheel}
       onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
     >
-      <h2>
+      <WindowTitle>
         {title} ({cards.length}){byName && <small> by name, not in draw order</small>}
-      </h2>
+      </WindowTitle>
       <div class="frame">
         <button type="button" aria-label="Previous cards" disabled={ends.start} onClick={() => page(-1)}>
           ‹
@@ -80,9 +81,6 @@ export function Carousel({ title, state, cards, byName = false, onClose }: {
           ›
         </button>
       </div>
-      <form method="dialog">
-        <button type="submit">Close</button>
-      </form>
     </dialog>
   );
 }

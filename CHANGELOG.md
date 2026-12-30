@@ -4,6 +4,13 @@
 
 - Your Deck and Discard Pile open as a carousel of cards, like the Void. The Discard Pile is newest first. Your
   Deck is by name, with a number on cards you have more than one of, so the draw order stays hidden
+- On an upright phone, the game asks you to turn it. On an upright tablet, the Center Row no longer runs off the screen
+- How to play, in Settings. The first game on a phone or tablet says that you can press and hold a card to read it
+- Cards you can choose have a gold border, like all others you can use. Purple is only for Fates
+- Samael's Pool and Nemesis' Pool are now called Samael's cards and Nemesis' cards, so they are not mixed up with the Honor Pool
+- Labels such as "5 left" and "Trophy" sit on the edge of small cards, so they cover no text
+- Buttons, switches, text sizes and corners look the same everywhere, outlines of controls are easier to see, and every
+  window has its Close button at the top right
 
 ## 0.6.0 (2026-12-29)
 
