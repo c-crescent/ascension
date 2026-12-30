@@ -5,6 +5,7 @@ import { currentSpeed, setSpeed, SPEEDS } from './motion.tsx';
 import { PrivateContext, usePictureStatus, useSoundCount } from './Pictures.tsx';
 import type { Level } from './sounds.ts';
 import { LEVELS, soundPlayer } from './sounds.ts';
+import { WindowTitle } from './Window.tsx';
 
 function useLevel(): Level {
   const [level, setLevel] = useState(soundPlayer.level);
@@ -21,13 +22,14 @@ interface SettingsProps {
   images: boolean;
   setImages: (on: boolean) => void;
   onPictures: () => void;
+  onHowTo: () => void;
   /** During a game. */
   onShortcuts?: () => void;
   onSpeed?: () => void;
 }
 
 /** The Settings button, and its menu. The table waits while the menu is open. */
-export function Settings({ images, setImages, onPictures, onShortcuts, onSpeed }: SettingsProps) {
+export function Settings({ images, setImages, onPictures, onHowTo, onShortcuts, onSpeed }: SettingsProps) {
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
   const store = useContext(PrivateContext);
@@ -70,7 +72,7 @@ export function Settings({ images, setImages, onPictures, onShortcuts, onSpeed }
         onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
       >
         <div class="rows">
-          <h2>Settings</h2>
+          <WindowTitle>Settings</WindowTitle>
           {hasSounds && (
             <label>
               <span>
@@ -121,6 +123,12 @@ export function Settings({ images, setImages, onPictures, onShortcuts, onSpeed }
             </label>
           )}
           <div>
+            How to play
+            <button type="button" aria-label="Show how to play" onClick={goTo(onHowTo)}>
+              Show
+            </button>
+          </div>
+          <div>
             <span>
               Private pictures and sounds
               <small>{signedIn ? 'Signed in' : 'Not signed in'}</small>
@@ -130,7 +138,7 @@ export function Settings({ images, setImages, onPictures, onShortcuts, onSpeed }
             </button>
           </div>
           {onShortcuts && (
-            <div>
+            <div class="keys">
               <span>
                 Keyboard shortcuts <kbd>?</kbd>
               </span>

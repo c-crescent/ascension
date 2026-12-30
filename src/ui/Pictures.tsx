@@ -10,6 +10,7 @@ import type { PictureStatus, PictureStore } from './pictureStore.ts';
 import { browserPictures } from './pictureStore.ts';
 import type { SoundStore } from './soundStore.ts';
 import { browserSounds } from './soundStore.ts';
+import { Window } from './Window.tsx';
 
 /** What the owner's login gives. */
 export interface Private {
@@ -98,13 +99,7 @@ export function PicturesDialog({ dialog }: { dialog: Ref<HTMLDialogElement> }) {
     if (worked) form.reset();
   };
   return (
-    <dialog
-      ref={dialog}
-      class="pictures"
-      aria-label="Pictures and sounds"
-      onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
-    >
-      <h2>Pictures and sounds</h2>
+    <Window dialog={dialog} name="Private pictures and sounds" class="pictures">
       {store === null ? (
         <p>This browser does not let the game remember a sign-in.</p>
       ) : signedIn ? (
@@ -141,7 +136,7 @@ export function PicturesDialog({ dialog }: { dialog: Ref<HTMLDialogElement> }) {
           <p class="hint">For the owner of the private pictures and sounds. The game needs no account.</p>
           <label>
             Email
-            <input type="email" name="email" autoComplete="username" required />
+            <input type="email" name="email" autoFocus autoComplete="username" required />
           </label>
           <label>
             Password
@@ -155,9 +150,6 @@ export function PicturesDialog({ dialog }: { dialog: Ref<HTMLDialogElement> }) {
         </form>
       )}
       {problem && <p role="alert">{PROBLEMS[problem]}</p>}
-      <form method="dialog">
-        <button type="submit">Close</button>
-      </form>
-    </dialog>
+    </Window>
   );
 }

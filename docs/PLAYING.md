@@ -14,7 +14,7 @@ npm run dev
 
 Open the address it prints. `npm install` is only needed the first time and after an update.
 
-The table needs a wide screen. On a phone, hold it sideways.
+The table needs a wide screen. On a phone, hold it sideways; the game reminds you if it is upright.
 
 With the linked card pictures, run it on your own computer only. They come from another site and the art
 belongs to the publisher. A public copy should use text cards only, as the GitHub Pages build does.
@@ -130,7 +130,7 @@ your Hand. A choice between two effects shows two buttons.
 - **Your Constructs** are on the left above your Hand, then your Trophies. The Heroes you played are on the right.
 - **Gold star at the bottom of a card:** the Honor it gives you at the end of the game.
 - **For Mechana Constructs:** Runes from cards like Watchmaker's Altar. They are spent first.
-- **Samael's Pool** (or Nemesis' Pool) holds the cards your opponent owns, and **the Void** the cards
+- **Samael's cards** (or Nemesis' cards, "Its cards" where there is little room) holds the cards your opponent owns, and **the Void** the cards
   that were banished or defeated. Click one to scroll through its cards, newest first.
 - **Your Deck and Discard Pile** are beside your Hand. The Discard Pile shows its newest card. Click
   one to scroll through its cards: the Discard Pile newest first, and your Deck by name, so you never see the
@@ -142,8 +142,8 @@ arrow lights up when a card you can use is out of sight on that side.
 
 **See a card up close:** hover over it, move to it with Tab, or press and hold it on a phone.
 
-**Settings** in the top bar holds everything below, and the keyboard shortcuts. The New game screen has it too.
-Esc or a click outside closes it.
+**Settings** in the top bar holds everything below, a short **How to play**, and the keyboard shortcuts on a computer. The New game screen has it too.
+Its Close button, Esc or a click outside closes it.
 
 **Animations** can be Normal, Fast or Off. You never have to wait for them: any click or
 key finishes them at once and still counts.

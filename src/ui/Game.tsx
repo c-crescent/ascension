@@ -29,6 +29,8 @@ import { PrivateContext, useSoundCount } from './Pictures.tsx';
 import { Preview, PreviewContext, usePreview, usePreviewState } from './preview.tsx';
 import { ImagesOn, Scan } from './Scan.tsx';
 import { Vortex } from './Vortex.tsx';
+import { hideTouchHint, wantsTouchHint } from './HowToPlay.tsx';
+import { Window } from './Window.tsx';
 import { describePrompt, logLines, opponentSummary } from './text.ts';
 
 function logClass(entry: LogEntry): string {
@@ -235,11 +237,12 @@ interface GameProps {
   update: (session: Session) => void;
   onNewGame: () => void;
   onPictures: () => void;
+  onHowTo: () => void;
   images: boolean;
   setImages: (on: boolean) => void;
 }
 
-export function Game({ session, update, onNewGame, onPictures, images, setImages }: GameProps) {
+export function Game({ session, update, onNewGame, onPictures, onHowTo, images, setImages }: GameProps) {
   const real = current(session);
   /** The opponent's turn being shown. frames[0] is on screen, for `wait` milliseconds. */
   const [show, setShow] = useState<{ frames: readonly Frame[]; wait: number } | null>(null);
@@ -250,6 +253,7 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
   const opponent = opponentName(state.mode);
   const [confirming, setConfirming] = useState(false);
   const [showLog, setShowLog] = useState(false);
+  const [touchHint, setTouchHint] = useState(wantsTouchHint);
   const root = useRef<HTMLDivElement>(null);
   const help = useRef<HTMLDialogElement>(null);
   const endButton = useRef<HTMLButtonElement>(null);
@@ -526,6 +530,21 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
         )}
       </p>
     );
+  } else if (touchHint && !show && !result) {
+    message = (
+      <p class="summary">
+        Press and hold a card to read it. Hold Undo to undo the whole turn.{' '}
+        <button
+          type="button"
+          onClick={() => {
+            hideTouchHint();
+            setTouchHint(false);
+          }}
+        >
+          Got it
+        </button>
+      </p>
+    );
   }
 
   return (
@@ -553,6 +572,7 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
                 images={images}
                 setImages={setImages}
                 onPictures={onPictures}
+                onHowTo={onHowTo}
                 onShortcuts={() => help.current?.showModal()}
                 onSpeed={() => showSpeed(currentSpeed())}
               />
@@ -603,8 +623,8 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
                 </span>
                 <OpenPile
                   place="opponentCards"
-                  title={state.mode === 'samael' ? "Samael's Pool" : "Nemesis' Pool"}
-                  label={hasGems && state.mode !== 'samael' ? 'Pool' : undefined}
+                  title={state.mode === 'samael' ? "Samael's cards" : "Nemesis' cards"}
+                  label={hasGems && state.mode !== 'samael' ? 'Its cards' : undefined}
                   state={state}
                   cards={state.opponentCards}
                   counts
@@ -613,7 +633,7 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
                   <OpenPile
                     place="opponentDiscard"
                     title="Nemesis' Discard"
-                    label={hasGems ? 'Discard' : undefined}
+                    label={hasGems ? 'Its discard' : undefined}
                     state={state}
                     cards={state.opponentDiscard}
                     counts
@@ -731,7 +751,7 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
                 </button>
                 <button
                   type="button"
-                  class={confirming ? 'end-turn confirming' : 'end-turn'}
+                  class={confirming ? 'primary end-turn confirming' : 'primary end-turn'}
                   aria-live="polite"
                   disabled={!canEnd}
                   onClick={endTurn}
@@ -746,22 +766,19 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
 
           {showLog && (
             <aside>
-              <button type="button" onClick={() => setShowLog(false)}>
-                Close log
-              </button>
+              <div class="window-title">
+                <h2>Log</h2>
+                <button type="button" class="quiet" aria-label="Close log" onClick={() => setShowLog(false)}>
+                  <Icon name="close" />
+                </button>
+              </div>
               <p class="hint">
                 {MODE_LABELS[session.mode]}, Honor Pool of {session.honorPool}, {setNames(session.sets)}
               </p>
               <Log state={state} />
             </aside>
           )}
-          <dialog
-            ref={help}
-            class="shortcuts"
-            aria-label="Keyboard shortcuts"
-            onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
-          >
-            <h2>Keyboard shortcuts</h2>
+          <Window dialog={help} name="Keyboard shortcuts" class="shortcuts">
             <dl>
               {SHORTCUTS.map(([keys, what]) => (
                 <div key={keys}>
@@ -770,10 +787,7 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
                 </div>
               ))}
             </dl>
-            <form method="dialog">
-              <button type="submit">Close</button>
-            </form>
-          </dialog>
+          </Window>
           <div class="motion" ref={motionLayer} aria-hidden="true" inert />
           {show && (
             <div class="show" onClick={skipShow}>
@@ -792,6 +806,12 @@ export function Game({ session, update, onNewGame, onPictures, images, setImages
             </div>
           )}
           <Preview shown={shown} />
+          <div class="turn-phone">
+            <p>
+              <b>Turn your phone sideways</b>
+              The table needs the width. If nothing happens, turn off your phone's rotation lock.
+            </p>
+          </div>
         </div>
       </PreviewContext.Provider>
     </ImagesOn.Provider>

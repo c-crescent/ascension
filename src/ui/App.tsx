@@ -7,6 +7,7 @@ import { HONOR_POOL, HONOR_POOLS } from '../engine/state.ts';
 import type { Session } from '../session.ts';
 import { deserialize, MAX_SEED, parseSeed, serialize, startSession } from '../session.ts';
 import { Game } from './Game.tsx';
+import { HowToPlay } from './HowToPlay.tsx';
 import { PicturesDialog, PrivateContext, usePrivate } from './Pictures.tsx';
 import { Settings } from './Settings.tsx';
 import { loadImageSetting, saveImageSetting } from './images.ts';
@@ -61,7 +62,7 @@ function save(session: Session): boolean {
 
 /** In the order of PACKAGES. */
 const PACKAGE_NOTES: readonly string[] = [
-  'The base game with 65 more cards. Some have a Fate: an effect that happens when they enter the center row.',
+  'The base game with 65 more cards. Some have a Fate: an effect that happens when they enter the Center Row.',
   'Events change the rules for a while, Trophies wait in front of you until you use them, and Soul Gems give you a Hero for one turn.',
   'Up to 77 cards. A card that another set also has is not added twice: it uses its Eternal version.',
 ];
@@ -214,6 +215,8 @@ export function App() {
   const own = usePrivate();
   const picturesDialog = useRef<HTMLDialogElement>(null);
   const openPictures = () => picturesDialog.current?.showModal();
+  const howToDialog = useRef<HTMLDialogElement>(null);
+  const openHowTo = () => howToDialog.current?.showModal();
   const changeImages = (on: boolean) => {
     setImages(on);
     saveImageSetting(on);
@@ -244,10 +247,11 @@ export function App() {
             onCancel={session ? () => setChoosingNew(false) : undefined}
           />
           <div class="buttons">
-            <Settings images={images} setImages={changeImages} onPictures={openPictures} />
+            <Settings images={images} setImages={changeImages} onPictures={openPictures} onHowTo={openHowTo} />
           </div>
         </div>
         <PicturesDialog dialog={picturesDialog} />
+        <HowToPlay dialog={howToDialog} />
       </PrivateContext.Provider>
     );
   }
@@ -259,10 +263,12 @@ export function App() {
         update={update}
         onNewGame={() => setChoosingNew(true)}
         onPictures={openPictures}
+        onHowTo={openHowTo}
         images={images}
         setImages={changeImages}
       />
       <PicturesDialog dialog={picturesDialog} />
+      <HowToPlay dialog={howToDialog} />
     </PrivateContext.Provider>
   );
 }
