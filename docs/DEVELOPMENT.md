@@ -124,3 +124,9 @@ without a push: **Actions > Deploy to GitHub Pages > Run workflow**.
 
 That build sets `VITE_SCANS=off`, which leaves out the card scans and their switch, so visitors only see
 text cards. There is no permission to show the scans publicly. A normal build still has them.
+
+## Claude design skill
+
+`.claude/skills/ui-ux-pro-max/` is a copy of [UI/UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)
+2.15.0 (commit `c5bf3c9`, MIT license), without its own tests. Claude Code loads it for interface work. It needs Python 3
+and is not part of the game. To update it, copy the same folder from a newer release and keep the `LICENSE` file.
