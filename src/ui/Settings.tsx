@@ -26,10 +26,14 @@ interface SettingsProps {
   /** During a game. */
   onShortcuts?: () => void;
   onSpeed?: () => void;
+  /** What the top bar has on a computer. A phone has no room for it there. */
+  onLog?: () => void;
+  onNewGame?: () => void;
+  onReplay?: (() => void) | null;
 }
 
 /** The Settings button, and its menu. The table waits while the menu is open. */
-export function Settings({ images, setImages, onPictures, onHowTo, onShortcuts, onSpeed }: SettingsProps) {
+export function Settings({ images, setImages, onPictures, onHowTo, onShortcuts, onSpeed, onLog, onNewGame, onReplay }: SettingsProps) {
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
   const store = useContext(PrivateContext);
@@ -73,6 +77,19 @@ export function Settings({ images, setImages, onPictures, onHowTo, onShortcuts, 
       >
         <div class="rows">
           <WindowTitle>Settings</WindowTitle>
+          {onLog && onNewGame && (
+            <div class="on-phones">
+              <button type="button" onClick={goTo(onLog)}>
+                Log
+              </button>
+              <button type="button" disabled={!onReplay} onClick={onReplay ? goTo(onReplay) : undefined}>
+                Replay
+              </button>
+              <button type="button" onClick={goTo(onNewGame)}>
+                New game
+              </button>
+            </div>
+          )}
           {hasSounds && (
             <label>
               <span>

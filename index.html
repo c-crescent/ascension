@@ -3,6 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=1180" />
+    <script>
+      // Phones have a layout of their own. Tablets show the table 1180 px wide, scaled down.
+      if (Math.min(screen.width, screen.height) < 600) document.querySelector('meta[name=viewport]').content = 'width=device-width, initial-scale=1';
+    </script>
     <title>Ascension simulator</title>
     <link rel="icon" href="data:," />
   </head>

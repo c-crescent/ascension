@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import type { CardDef } from '../data/types.ts';
 import type { CardId } from '../engine/state.ts';
 import { Amount, CardText, costUnit, printedCost } from './CardText.tsx';
@@ -13,7 +14,7 @@ interface CardProps {
   /** Rune price after discounts. */
   price?: number;
   /** A label that stays visible over the scan. */
-  badge?: string | null;
+  badge?: ComponentChildren;
   /** The opponent takes or discards this card next. */
   marked?: boolean;
   /** The opponent is about to take this card. */

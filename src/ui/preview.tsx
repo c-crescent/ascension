@@ -9,7 +9,7 @@ import { Scan } from './Scan.tsx';
 const HOVER_DELAY = 120;
 const PRESS_DELAY = 450;
 /** Below this width a scan is hard to read, so the preview uses text. */
-const READABLE_WIDTH = 240;
+const READABLE_WIDTH = 200;
 
 interface Shown {
   card: CardDef;

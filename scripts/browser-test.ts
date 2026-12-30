@@ -92,7 +92,7 @@ async function check(page: Page): Promise<void> {
   assert.equal(await page.locator('[data-place=deck] [data-top], [data-place=centerDeck] [data-top]').count(), 0);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   assert(overflow <= 0, `the page is ${overflow}px too wide`);
-  if (state.sets.includes('storm-of-souls')) {
+  if (state.sets.includes('storm-of-souls') && page.viewportSize()!.height > 500) {
     const off = await page.evaluate(() =>
       ['.event-strip', '.resource.runes'].map((name) => {
         const { left, right } = document.querySelector(name)!.getBoundingClientRect();
@@ -103,10 +103,10 @@ async function check(page: Page): Promise<void> {
   await fits(page);
 }
 
-/** The whole table is visible without scrolling, except on a phone. */
+/** The whole table is visible without scrolling. */
 async function fits(page: Page): Promise<void> {
   const hidden = await page.evaluate(() =>
-    innerHeight >= 650 ? document.documentElement.scrollHeight - innerHeight : 0,
+    innerHeight >= 650 || innerHeight < 500 ? document.documentElement.scrollHeight - innerHeight : 0,
   );
   if (hidden > 0) await shoot(page, 'does-not-fit');
   assert(hidden <= 0, `${hidden}px of the table is hidden`);
@@ -195,7 +195,9 @@ async function playByMouse(browser: Browser, url: string, name: string, seed: nu
       const { turn } = current(await saved(page));
       if (turn === 8) {
         await shoot(page, `${name}-turn-8`);
-        await page.getByRole('button', { name: 'Log', exact: true }).click();
+        // A phone has no room for this button in the top bar.
+        if (height < 500) await inSettings(page, (menu) => menu.getByRole('button', { name: 'Log', exact: true }).click());
+        else await page.getByRole('button', { name: 'Log', exact: true }).click();
         assert((await page.locator('.log .count').count()) > 0, 'the log counts repeats');
         await shoot(page, `${name}-log`);
         await page.getByRole('button', { name: 'Close log' }).click();
@@ -1707,6 +1709,54 @@ async function textCards(browser: Browser, url: string) {
   return `text cards: all ${CARDS.length} fit at six sizes`;
 }
 
+/** A phone held sideways: nothing overlaps or is cut off, and buttons are big enough to tap. Upright, it asks to be turned. */
+async function phoneTable(browser: Browser, url: string) {
+  const positions = [
+    findPosition('nemesis', (session) => {
+      const { constructs, trophies, hand, pending, event } = current(session);
+      return pending === null && event !== null && constructs.length >= 3 && trophies.length >= 1 && hand.length >= 5;
+    }, 100, ALL_SETS),
+    findPosition('nemesis', (session) => current(session).pending?.step.do === 'chooseOne', 100, ALL_SETS),
+    findPosition('samael', (session) => current(session).result !== null, 50, ALL_SETS),
+  ];
+  for (const [width, height] of [[844, 390], [750, 342], [667, 331]] as const) {
+    const { page, problems } = await open(browser, url, 1, width, height, 'off', 'nemesis', false, ALL_SETS);
+    await page.addInitScript('window.__name = (one) => one'); // tsx names the functions below with it.
+    for (const [index, session] of positions.entries()) {
+      await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(session));
+      await page.reload();
+      await page.locator('.game').waitFor();
+      await shoot(page, `phone-table-${width}-${index}`);
+      await check(page);
+      const wrong = await page.evaluate(() => {
+        const box = (element: Element) => element.getBoundingClientRect();
+        const seen = (selector: string) => [...document.querySelectorAll(selector)].filter((element) => element.checkVisibility({ visibilityProperty: true }));
+        const buttons = seen('.actions button, .settings-button, .banner button:not(.card), .piles .card, .band .card, .end button');
+        const parts = seen('.piles .card, .row .card, .hand .card, .actions button, .settings-button, .side .pile');
+        const top = seen(document.querySelector('.banner') ? '.nothing' : '.top > .totals, .event-strip, .resource b, .decks .pile');
+        const overlaps = (all: Element[]) => all.flatMap((a, at) => all.slice(at + 1).flatMap((b) => {
+          const [one, two] = [box(a), box(b)];
+          const across = Math.min(one.right, two.right) - Math.max(one.left, two.left);
+          const down = Math.min(one.bottom, two.bottom) - Math.max(one.top, two.top);
+          return across > 1 && down > 1 ? [`${a.className} is over ${b.className}`] : [];
+        }));
+        return [
+          ...buttons.filter((button) => box(button).height < 40 || box(button).width < 40).map((button) => `too small: ${button.className} ${button.textContent}`),
+          ...parts.filter((part) => box(part).bottom > innerHeight + 1 || box(part).right > innerWidth + 1).map((part) => `cut off: ${part.className}`),
+          ...(document.querySelector('.end') ? [] : overlaps(parts)),
+          ...overlaps(top),
+        ];
+      });
+      assert.deepEqual(wrong, [], `${width}x${height}, position ${index}`);
+    }
+    await page.setViewportSize({ width: height, height: width });
+    assert(await page.locator('.turn-phone').isVisible(), 'upright, it asks to be turned');
+    assert.deepEqual(problems, []);
+    await page.close();
+  }
+  return 'phone table: fits at three sizes, with buttons that can be tapped';
+}
+
 /** A real position with many Constructs, made busier still, at several sizes. */
 async function crowded(browser: Browser, url: string) {
   const session = findPosition('samael', (session) => {
@@ -1754,6 +1804,7 @@ try {
     () => playByMouse(browser, url, 'nemesis-hard-phone', 16, 844, 390, 'blocked', 'nemesis-hard'),
     () => nemesisTie(browser, url),
     () => crowded(browser, url),
+    () => phoneTable(browser, url),
     () => textCards(browser, url),
     () => discardChoice(browser, url),
     () => paidConstruct(browser, url),

@@ -15,6 +15,7 @@ npm run dev
 Open the address it prints. `npm install` is only needed the first time and after an update.
 
 The table needs a wide screen. On a phone, hold it sideways; the game reminds you if it is upright.
+There, cards show only their name, cost and Honor: press and hold one to read it. Log, Replay and New game are in Settings.
 
 With the linked card pictures, run it on your own computer only. They come from another site and the art
 belongs to the publisher. A public copy should use text cards only, as the GitHub Pages build does.

@@ -72,7 +72,7 @@ Improved for solo play:
 Cards keep the shape of the scans (590 x 830) and grow with the window. Center row cards are 1.3
 times the size of hand cards: about 180 px wide at 1366 x 768, and up to 247 px on a large screen.
 
-This layout is for wide screens. A phone held sideways shows the same table, scaled down.
+This layout is for wide screens. A phone held sideways has a layout of its own: see the end of `style.css`.
 
 **Done when** every part of a turn, with 6 Constructs in play and 8 cards in hand, fits 1366 x 768
 without scrolling, and the browser games pass with images working, blocked and off.

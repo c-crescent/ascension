@@ -382,7 +382,144 @@ aside { position: fixed; z-index: 5; top: 0; right: 0; bottom: 0; width: min(300
   .window-title .quiet { display: grid; place-items: center; }
   .new-game .sizes label { padding: 11px 0; }
 }
-@media (orientation: portrait) and (hover: none) and (pointer: coarse) and (max-device-width: 600px) {
+@media (orientation: portrait) and (pointer: coarse) and (max-device-width: 600px) {
+  .game { min-width: 0; }
+  .game > :not(.turn-phone) { display: none; }
   .turn-phone { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; padding: 8vw; background: var(--bg); color: var(--soft); font-size: 4.4vw; text-align: center; }
   .turn-phone b { display: block; margin-bottom: 3vw; color: var(--ink); font-size: 6.4vw; }
+}
+
+.on-phones { display: none; }
+.phone-notes { display: none; }
+/*
+ * The table on a phone held sideways. The same elements as on a computer, in three columns:
+ * cards to buy and your piles, the cards, and the buttons. Nothing scrolls.
+ * Heights: 142 px for the counts, the small cards, the summary and the gaps. The rest is two rows of whole cards.
+ */
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .game { --side: 124px; --acts: 96px; --card: min(calc((100dvh - 136px) / 2 / 1.41), calc((100dvh - 236px) / 1.41), calc((100vw - 40px - var(--side) - var(--acts) - 30px) / 6)); --row-card: var(--card); --crop: 92px; min-width: 0; min-height: 0; height: 100dvh; padding: 4px 8px; display: grid; grid-template: 44px auto 44px 16px auto / var(--side) minmax(0, 1fr) var(--acts); gap: 4px 12px; align-content: space-between; overflow: hidden; }
+  .top, main, .supply, .supply.with-event, .lower, .mine { display: contents; }
+
+  .top > .totals { grid-area: 1 / 1; align-self: center; }
+  .top > .totals, .side .totals { font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .top .totals b, .mine .totals b { font-size: 22px; }
+  .game :is(.top, .side) .totals small, .supply .notes { display: none; }
+  .top .buttons { grid-area: 1 / 3; margin: 0; }
+  .top .buttons > button { display: none; }
+  .top .buttons > .settings-button { display: block; width: 100%; min-height: 44px; padding-inline: 4px; }
+  .settings .rows > .on-phones { display: flex; }
+  .on-phones button { flex: 1; padding-inline: 4px; }
+
+  .resources, .with-event .resources { grid-area: 1 / 2; display: flex; gap: 14px; justify-self: start; align-items: center; }
+  .game .resource { gap: 5px; min-width: 0; }
+  .game .resource > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .game .resource .icon { width: 24px; height: 24px; }
+  .game .resource b { font-size: 28px; min-width: 1.1em; }
+  .event-strip { order: -1; width: 116px; height: 44px; margin: 0; }
+  .event-face b { font-size: 12px; line-height: 1.1; text-align: center; }
+  .event-strip .badge { right: 2px; }
+
+  /* The piles you can open are beside the counts, and the two decks above the buttons. */
+  .decks, .with-event .decks { --pile: 40px; display: contents; }
+  .decks button.pile { grid-area: 1 / 2; justify-self: end; min-width: 44px; min-height: 44px; align-content: center; }
+  .decks [data-place=opponentDiscard], .decks [data-place=opponentCards]:has(+ [data-place=void]) { margin-right: 48px; }
+  .decks [data-place=opponentCards] { margin-right: 96px; }
+  .decks span.pile { --pile: 50px; grid-area: 2 / 3; align-self: start; justify-self: end; margin: 6px 6px 0 0; }
+  .decks span.pile[data-place=gemPile] { justify-self: start; margin: 6px 0 0 6px; }
+  .decks .label { display: none; }
+
+  .piles, .with-event .piles { grid-area: 2 / 1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-content: center; }
+  .game .piles .card { width: auto; height: 48px; aspect-ratio: auto; }
+  .row { grid-area: 2 / 2; align-items: center; margin: 0; gap: 0; justify-content: space-between; }
+  .band { grid-area: 3 / 1 / 4 / 3; min-height: 0; gap: 8px; }
+  .strip, .played { min-width: calc(min(var(--least), 1) * 112px); margin: -6px -4px; }
+  .strip:has(.hint) { flex: none; }
+  .reel { padding: 6px 4px; }
+  .band .card { height: 44px; aspect-ratio: auto; }
+  .band .hint { align-self: center; font-size: 12px; white-space: nowrap; }
+  .side { grid-area: 5 / 1; align-self: center; gap: 4px; }
+  .own { --pile: 46px; }
+  .own .pile { min-width: 44px; }
+  .hand { grid-area: 5 / 2; padding: 0; align-items: flex-end; }
+  .hand .card { margin-right: 10px; }
+  .hand .card:last-child { margin-right: 0; }
+
+  .actions { grid-area: 2 / 3 / 6 / 4; align-self: stretch; justify-content: flex-end; }
+  .actions button { min-height: 44px; }
+  .actions .end-turn { flex: 0 1 96px; height: auto; }
+
+  .message { grid-area: 4 / 1 / 5 / 3; min-width: 0; min-height: 0; border: 0; background: none; }
+  .message .summary { overflow: hidden; padding: 0; color: var(--soft); font-size: 12px; line-height: 16px; white-space: nowrap; text-overflow: ellipsis; }
+  .summary [data-replay] { display: none; }
+  /* What makes cards cheaper this turn matters more than what the opponent did. */
+  .message > .phone-notes { position: absolute; inset: 0; display: block; overflow: hidden; padding: 0; background: var(--bg); color: var(--gold); font-size: 12px; line-height: 16px; text-align: center; white-space: nowrap; text-overflow: ellipsis; }
+  .message:has(.banner, .touch-hint) .phone-notes { display: none; }
+  /* A question covers the counts, which do not matter until it is answered. */
+  .game .message:has(.banner, .touch-hint) { grid-area: 1 / 2; align-self: start; z-index: 5; min-height: 44px; border: 1px solid var(--gold); border-radius: var(--round-m); background: var(--surface); }
+  .message .touch-hint { display: flex; align-items: center; gap: 10px; padding: 0 0 0 8px; color: var(--ink); font-size: 14px; white-space: normal; }
+  .message > .banner { gap: 4px 10px; padding: 0 0 0 10px; }
+  .banner:not(:has([data-pick])) { flex-wrap: nowrap; }
+  .banner > b { font-size: 14px; line-height: 1.15; }
+  .game .message:has(.banner, .touch-hint) button:not(.card) { flex: none; min-height: 42px; }
+  .from-discard { bottom: auto; top: calc(100% + 6px); width: 100%; max-height: calc(100dvh - 60px); }
+  .from-discard .card { height: 48px; aspect-ratio: auto; }
+
+  /* Cards on the table have only their name, cost and Honor. The text is a press away, and still there for screen readers. */
+  .game .card:not(.sideways, .carousel *, .reveal *) > .face { padding: 3px 4px; border-top-width: 3px; }
+  .game .card:not(.carousel *, .reveal *) { --shade: color-mix(in srgb, var(--surface) 88%, transparent); }
+  .game .card:not(.carousel *, .reveal *) .name { position: relative; z-index: 1; font-size: 14px; line-height: 1.08; letter-spacing: -0.02em; }
+  .game .card:not(.carousel *, .reveal *) .name.long-word { font-size: 11.5px; }
+  .game .card:not(.carousel *, .reveal *) :is(.cost, .worth) { position: absolute; z-index: 1; bottom: 0; margin: 0; padding: 2px 4px; font-size: 18px; line-height: 1; }
+  .game .card:not(.carousel *, .reveal *) .cost { right: 0; }
+  .game .card:not(.carousel *, .reveal *) .worth { left: 0; font-size: 14px; }
+  .game .cropped:not(.carousel *) .name { font-size: 12px; }
+  .game .cropped:not(.carousel *) .cost { padding-bottom: 3px; font-size: 14px; }
+  .game .card:not(.carousel *, .reveal *) :is(.kind, .text) { position: absolute; width: 1px; height: 1px; flex: none; overflow: hidden; clip-path: inset(50%); }
+  /* Only the art of a picture, because its own words are too small here. */
+  .game .card:not(.sideways, .carousel *, .reveal *) .scan { inset: auto; top: -23%; left: -45%; width: 190%; height: auto; max-width: none; }
+  .game .card:not(.carousel *, .reveal *) .face:has(.scan.ready) :is(.name, .cost, .worth) { background: var(--shade); }
+  .game .card:not(.carousel *, .reveal *) .face:has(.scan.ready) .head { margin: -3px -4px 0; }
+  .game .card:not(.carousel *, .reveal *) .face:has(.scan.ready) .name { flex: 1; padding: 3px 4px; }
+  /* The price on the card is already the one after discounts. */
+  .game .badge.price { display: none; }
+  .game .card:has(> .price) .cost { color: #7be08f; }
+  .badge.next, .badge.fate-now { left: 50%; right: auto; bottom: 27px; transform: translateX(-50%); }
+  .hand .badge { left: 50%; right: auto; bottom: 27px; transform: translateX(-50%); white-space: nowrap; }
+  .cropped > .badge:not(.price) { right: auto; left: 3px; bottom: 3px; transform: none; padding: 0 5px; line-height: 14px; }
+  .piles .badge:not(.price) { left: 0; bottom: 2px; padding: 0 2px; border: 0; border-radius: 0; background: var(--shade); color: var(--soft); }
+  .piles .badge::before { content: '×'; }
+  .piles .unit { display: none; }
+
+  .end { grid-area: 2 / 2 / 6 / 3; z-index: 2; overflow: auto; }
+  .end button { min-height: 44px; }
+  .end .totals { display: block; }
+  .game:has(.end) :is(.band, .message) { visibility: hidden; }
+  .game:has(.end) .top > .totals { visibility: visible; }
+  .reveal { --card: 150px; bottom: 50%; width: min(620px, 94vw); transform: translate(-50%, 50%); }
+  dialog { max-height: calc(100dvh - 16px); }
+  .carousel { --card: min(250px, calc((100dvh - 130px) / 1.41)); padding: 8px 12px; }
+  .carousel .frame { margin: 4px 0; }
+}
+/* An iPhone SE and other short ones. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 720px) and (pointer: coarse) {
+  .game { --side: 94px; --acts: 80px; gap: 4px 8px; }
+  .resources, .with-event .resources { gap: 6px; }
+  .event-strip { width: 84px; }
+  .decks span.pile { --pile: 40px; margin-inline: 3px; }
+  .decks span.pile[data-place=gemPile] { margin-inline: 3px; }
+  .piles .badge { display: none; }
+  .game .resource { gap: 3px; }
+  .game .resource .icon { width: 17px; height: 17px; }
+  .game .resource b { font-size: 22px; }
+  .actions button { padding-inline: 4px; }
+  .game .card:not(.carousel *, .reveal *) .name { font-size: 12px; }
+  .game .card:not(.carousel *, .reveal *) .name.long-word { font-size: 10px; }
+  .game .piles .card .name { font-size: 11px; }
+  .game .card:not(.carousel *, .reveal *, .cropped) .cost { font-size: 15px; }
+  .game .card:not(.carousel *, .reveal *) .worth { font-size: 12px; }
+}
+@media (orientation: landscape) and (max-width: 600px) and (pointer: coarse) {
+  .event-strip { width: 62px; }
+  .event-face b { font-size: 10px; }
+  .game .resource b { font-size: 18px; }
 }
