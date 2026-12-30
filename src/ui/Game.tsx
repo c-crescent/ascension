@@ -325,6 +325,7 @@ export function Game({ session, update, onNewGame, onPictures, onHowTo, images, 
   const playHand = () => advance(playAll(session), { type: 'playCard', card: state.hand[0]! });
   const prompt = pending && describePrompt(state, pending);
   const summary = opponentSummary(state);
+  const replay = () => showFrames(replayFrames(session), real);
   // During the opponent's own turn, the marks would point at the wrong cards.
   const showNext = !show && !result && pending?.step.do !== 'breakTie' && pending?.step.do !== 'saveConstruct';
   const choices = pending?.step.do === 'chooseOne' ? pending.step.choices : [];
@@ -524,7 +525,7 @@ export function Game({ session, update, onNewGame, onPictures, onHowTo, images, 
       <p class="summary">
         {summary}{' '}
         {speed !== 'Off' && !show && (
-          <button type="button" data-replay onClick={() => showFrames(replayFrames(session), real)}>
+          <button type="button" data-replay onClick={replay}>
             Replay
           </button>
         )}
@@ -532,7 +533,7 @@ export function Game({ session, update, onNewGame, onPictures, onHowTo, images, 
     );
   } else if (touchHint && !show && !result) {
     message = (
-      <p class="summary">
+      <p class="summary touch-hint">
         Press and hold a card to read it. Hold Undo to undo the whole turn.{' '}
         <button
           type="button"
@@ -575,6 +576,9 @@ export function Game({ session, update, onNewGame, onPictures, onHowTo, images, 
                 onHowTo={onHowTo}
                 onShortcuts={() => help.current?.showModal()}
                 onSpeed={() => showSpeed(currentSpeed())}
+                onLog={() => setShowLog(true)}
+                onNewGame={onNewGame}
+                onReplay={summary && speed !== 'Off' && !show && !prompt ? replay : null}
               />
             </span>
           </header>
@@ -595,7 +599,7 @@ export function Game({ session, update, onNewGame, onPictures, onHowTo, images, 
                       cropped
                       card={definition(state, card)}
                       {...forSale(card)}
-                      badge={id === 'cultist' ? null : `${pile.length} left`}
+                      badge={id === 'cultist' ? null : <>{pile.length}<span class="unit"> left</span></>}
                     />
                   );
                 })}
@@ -680,6 +684,7 @@ export function Game({ session, update, onNewGame, onPictures, onHowTo, images, 
 
               <div class="message" aria-live="polite">
                 {message}
+                {turnNotes(state) && <p class="phone-notes" aria-hidden="true">{turnNotes(state)}</p>}
               </div>
 
               <div class="mine">

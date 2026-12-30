@@ -4,6 +4,9 @@
 
 - Your Deck and Discard Pile open as a carousel of cards, like the Void. The Discard Pile is newest first. Your
   Deck is by name, with a number on cards you have more than one of, so the draw order stays hidden
+- A table of its own for phones held sideways. Everything fits without scrolling, and buttons are large enough to tap. Cards show
+  their name, cost and Honor in larger type; press and hold one to read it. Log, Replay and New game are in Settings
+- The New game screen and all windows have a readable size on phones
 - On an upright phone, the game asks you to turn it. On an upright tablet, the Center Row no longer runs off the screen
 - How to play, in Settings. The first game on a phone or tablet says that you can press and hold a card to read it
 - Cards you can choose have a gold border, like all others you can use. Purple is only for Fates

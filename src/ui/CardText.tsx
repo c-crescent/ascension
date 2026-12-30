@@ -49,7 +49,7 @@ export function CardText({ card, price }: { card: CardDef; price?: number }) {
   return (
     <>
       <span class="head">
-        <span class="name">{card.name}</span>
+        <span class={/\S{10}/.test(card.name) ? 'name long-word' : 'name'}>{card.name}</span>
         {amount !== null && (
           <span class="cost">
             <Amount amount={amount} unit={costUnit(card, amount)} />
