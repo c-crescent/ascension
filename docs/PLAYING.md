@@ -133,7 +133,8 @@ your Hand. A choice between two effects shows two buttons.
 - **Samael's Pool** (or Nemesis' Pool) holds the cards your opponent owns, and **the Void** the cards
   that were banished or defeated. Click one to scroll through its cards, newest first.
 - **Your Deck and Discard Pile** are beside your Hand. The Discard Pile shows its newest card. Click
-  one for a list of names, never in order. The Center Deck shows only its size.
+  one to scroll through its cards: the Discard Pile newest first, and your Deck by name, so you never see the
+  order you will draw in. "×3" on a card means there are three. The Center Deck shows only its size.
 - **Log:** everything that has happened, turn by turn. "×3" means it happened three times in a row.
 
 **Many Constructs or played cards** scroll sideways: use the wheel, drag, swipe, or click the arrows. An

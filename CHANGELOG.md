@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Your Deck and Discard Pile open as a carousel of cards, like the Void. The Discard Pile is newest first. Your
+  Deck is by name, with a number on cards you have more than one of, so the draw order stays hidden
+
 ## 0.6.0 (2026-12-29)
 
 Sound effects, and a Settings menu.

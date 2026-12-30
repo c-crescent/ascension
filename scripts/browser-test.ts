@@ -15,6 +15,7 @@ import type { SetId } from '../src/data/types.ts';
 import type { Action } from '../src/engine/game.ts';
 import { legalActions } from '../src/engine/game.ts';
 import { score } from '../src/engine/score.ts';
+import { definition } from '../src/engine/state.ts';
 import type { OpponentMode } from '../src/engine/state.ts';
 import type { Session } from '../src/session.ts';
 import { current, deserialize, perform, serialize, startSession } from '../src/session.ts';
@@ -261,12 +262,13 @@ async function playByKeyboard(browser: Browser, url: string, seed: number, mode:
   return `keyboard: played a full game against ${mode}, animations ${motion ? 'on' : 'off'}`;
 }
 
-/** The opponent's cards and the Void open as carousels that scroll by button, key and wheel. */
+/** The opponent's cards, the Void, the Deck and the Discard Pile open as carousels that scroll by button, key and wheel. */
 async function carousels(browser: Browser, url: string) {
   for (const mode of ['samael', 'nemesis'] as const) {
     const session = findPosition(mode, (session) => {
-      const { opponentCards, void: banished, pending } = current(session);
-      return opponentCards.length >= 8 && banished.length >= 7 && pending !== null;
+      const { opponentCards, void: banished, pending, discard, deck, cards } = current(session);
+      return opponentCards.length >= 8 && banished.length >= 7 && pending !== null &&
+        discard.length >= 6 && new Set(deck.map((card) => cards[card])).size >= 6 && new Set(deck.map((card) => cards[card])).size < deck.length;
     });
     const { page, problems } = await open(browser, url, 1, 1366, 768, 'working', mode);
     await page.evaluate((text) => localStorage.setItem('ascension-simulator', text), serialize(session));
@@ -275,13 +277,19 @@ async function carousels(browser: Browser, url: string) {
     const tops = await page.locator('.pile .label').evaluateAll((all) => all.map((pile) => pile.clientHeight));
     assert(Math.max(...tops) < 20, `pile labels stay on one line: ${tops}`);
     const state = current(session);
-    const piles = [['opponentCards', state.opponentCards], ['void', state.void]] as const;
+    const piles = [['opponentCards', state.opponentCards], ['void', state.void], ['discard', state.discard], ['deck', state.deck]] as const;
     for (const [name, cards] of piles) {
       const button = page.locator(`[data-place=${name}]`);
       await button.click();
       const dialog = page.getByRole('dialog');
       const shown = await dialog.locator('.card').evaluateAll((all) => all.map((card) => card.getAttribute('data-card')));
-      assert.deepEqual(shown, cards.toReversed().map((card) => state.cards[card]), 'every card, newest first');
+      if (name === 'deck') {
+        // By name, with copies as one card with a number: nothing may show the draw order.
+        const names = [...new Set(cards.map((card) => definition(state, card).name))].sort((a, b) => a.localeCompare(b));
+        assert.deepEqual(shown.map((id) => CARDS.find((card) => card.id === id)!.name), names, 'each card once, by name');
+        const copies = await dialog.locator('.card').evaluateAll((all) => all.map((card) => Number(card.querySelector('.badge')?.textContent.slice(1) ?? 1)));
+        assert.deepEqual(copies, shown.map((id) => cards.filter((card) => state.cards[card] === id).length), 'how many of each');
+      } else assert.deepEqual(shown, cards.toReversed().map((card) => state.cards[card]), 'every card, newest first');
       const left = () => dialog.locator('.track').evaluate((track) => track.scrollLeft);
       const [back, next] = [dialog.getByLabel('Previous cards'), dialog.getByLabel('Next cards')];
       await page.waitForFunction(() => document.querySelectorAll('.carousel .scan.ready').length > 0);
@@ -312,7 +320,7 @@ async function carousels(browser: Browser, url: string) {
     assert.deepEqual(problems, []);
     await page.close();
   }
-  return "carousels: opponent's cards and Void, against both opponents";
+  return "carousels: opponent's cards, Void, Deck and Discard Pile, against both opponents";
 }
 
 /** Scrolls a carousel the way people do: wheel notches, dragging, quick presses and swipes. */
