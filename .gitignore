@@ -3,3 +3,4 @@ dist/
 *.generated.ts
 .env
 .env.*
+__pycache__/
