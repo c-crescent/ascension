@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- An Android app: always sideways, full screen, and it shows the newest published game each time it starts. After the first start
+  it also works without a connection
 - Your Deck and Discard Pile open as a carousel of cards, like the Void. The Discard Pile is newest first. Your
   Deck is by name, with a number on cards you have more than one of, so the draw order stays hidden
 - A table of its own for phones held sideways. Everything fits without scrolling, and buttons are large enough to tap. Cards show

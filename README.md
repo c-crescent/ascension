@@ -24,6 +24,7 @@ Two things for the *Ascension* deckbuilding game:
 | `docs/ROADMAP.md` | What version 0.2 set out to do, and ideas for later |
 | `CHANGELOG.md` | What changed in each version |
 | `src/`, `scripts/`, `tests/` | The browser game's code |
+| `android/` | The Android app that shows the published game |
 
 ## Simulator
 

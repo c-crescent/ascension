@@ -38,6 +38,8 @@ The browser test needs Chromium: `npx playwright-core install chromium`. To use 
 | `src/ui/Settings.tsx` | The Settings menu |
 | `src/ui/cardMoves.ts`, `timing.ts`, `motion.tsx` | Which cards moved where, when, and the animations |
 | `src/ui/opponentTurn.ts` | What to show, step by step, when the opponent plays or a Fate banishes cards |
+| `src/sw.js` | The copy of the game that the Android app keeps |
+| `android/` | The Android app |
 | `scripts/` | Card import, automatic player, browser test and image check |
 
 ## How it works
@@ -124,6 +126,24 @@ without a push: **Actions > Deploy to GitHub Pages > Run workflow**.
 
 That build sets `VITE_SCANS=off`, which leaves out the card scans and their switch, so visitors only see
 text cards. There is no permission to show the scans publicly. A normal build still has them.
+
+## The Android app
+
+`android/` is one screen that shows the GitHub Pages site. A push to `main` therefore updates the app too, without a new APK.
+So that it starts without a connection, the page registers `sw.js` when the browser calls itself `AscensionApp`. The build writes
+that file from `src/sw.js`, with the page and the list of its files in it. Visitors with a browser never get it. `androidApp` in
+the browser test covers this.
+
+Only a change in `android/` needs a new APK, installed by hand. Raise `versionCode` in `android/app/build.gradle`, then, with the
+Android SDK, JDK 17 or newer and Gradle 8.14:
+
+```
+cd android
+ASCENSION_KEYSTORE=<file> ASCENSION_KEYSTORE_PASSWORD=<password> gradle assembleRelease
+```
+
+The signing key is the owner's and never goes in the repository. Android only accepts an update signed with the same key. Without it,
+the app has to be removed first, which also deletes the saved game.
 
 ## Claude design skill
 
