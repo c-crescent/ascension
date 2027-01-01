@@ -1,0 +1,38 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The key is private and not in this repository. Without it, the release build is unsigned.
+def key = System.getenv('ASCENSION_KEYSTORE')
+
+android {
+    namespace = 'io.github.c_crescent.ascension'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'io.github.c_crescent.ascension'
+        minSdk = 30
+        targetSdk = 36
+        versionCode = 1
+        versionName = '1.0'
+    }
+
+    buildFeatures { buildConfig = true }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    signingConfigs {
+        if (key) release {
+            storeFile = file(key)
+            storePassword = System.getenv('ASCENSION_KEYSTORE_PASSWORD')
+            keyAlias = 'ascension'
+            keyPassword = System.getenv('ASCENSION_KEYSTORE_PASSWORD')
+        }
+    }
+    buildTypes {
+        release { signingConfig = key ? signingConfigs.release : null }
+    }
+}

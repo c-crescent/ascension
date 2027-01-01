@@ -20,6 +20,14 @@ There, cards show only their name, cost and Honor: press and hold one to read it
 With the linked card pictures, run it on your own computer only. They come from another site and the art
 belongs to the publisher. A public copy should use text cards only, as the GitHub Pages build does.
 
+### The Android app
+
+It needs Android 11 or newer. Open the APK file on the phone, and allow the app you opened it from to install apps if Android
+asks. The app is always sideways and has no browser bars. Every start loads the newest published game, so there is nothing to
+update by hand. If you come back to it after half an hour, it does that too. Without a connection it shows the newest
+version it has. Your game and sign-in are kept in the app, separate from your browser's. The back button closes an
+open window, or leaves the game.
+
 ## Choose an opponent
 
 | Opponent | Each turn it |

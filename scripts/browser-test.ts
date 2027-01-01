@@ -5,10 +5,12 @@
  * Screenshots go to the folder given as the first argument, if any. A second argument picks tests by name.
  */
 import assert from 'node:assert/strict';
-import { availableParallelism } from 'node:os';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { availableParallelism, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
 import { chromium } from 'playwright-core';
-import { createServer } from 'vite';
+import { build, createServer, preview } from 'vite';
 import { CARDS } from '../src/data/cards.generated.ts';
 import { ALL_SETS, BASE_SETS, PACKAGES, packagesOf, setNames, setsOf, SUGGESTED_SETS } from '../src/data/sets.ts';
 import type { SetId } from '../src/data/types.ts';
@@ -1791,6 +1793,42 @@ async function crowded(browser: Browser, url: string) {
   return 'crowded table: fits at five sizes';
 }
 
+/** The Android app shows the built site. It must start without a connection, and show a new version at once. */
+async function androidApp(browser: Browser) {
+  const outDir = await mkdtemp(join(tmpdir(), 'ascension-'));
+  const publish = (title: string) =>
+    build({ logLevel: 'error', build: { outDir, emptyOutDir: true }, plugins: [{ name: 'title', transformIndexHtml: (html) => html.replace(/<title>.*<\/title>/, `<title>${title}</title>`) }] });
+  await publish('first');
+  const start = (port: number) => preview({ logLevel: 'error', build: { outDir }, preview: { port, host: '127.0.0.1' } });
+  let site = await start(0);
+  const url = site.resolvedUrls!.local[0]!;
+  const context = await browser.newContext({ userAgent: 'AscensionApp/1.0' });
+  const page = await context.newPage();
+  const shows = async (title: string) => {
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Start game' }).waitFor();
+    assert.equal(await page.title(), title);
+  };
+  await page.addInitScript(() => navigator.serviceWorker.addEventListener('controllerchange', () => document.documentElement.classList.add('updated')));
+  try {
+    await shows('first');
+    await page.evaluate(async () => void await navigator.serviceWorker.ready);
+    await site.close();
+    await shows('first');
+    await publish('second');
+    site = await start(Number(new URL(url).port));
+    await shows('second');
+    await page.locator('html.updated').waitFor();
+    await site.close();
+    await shows('second');
+  } finally {
+    await context.close();
+    await site.close().catch(() => undefined);
+    await rm(outDir, { recursive: true });
+  }
+  return 'android app: starts without a connection, and updates itself';
+}
+
 const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM }); // Another Chromium, if set.
@@ -1839,6 +1877,7 @@ try {
     () => setChoice(browser, url),
     () => privatePictures(browser, url),
     () => soundsAndSettings(browser, url),
+    () => androidApp(browser),
   ].filter((test) => String(test).includes(only));
   assert(tests.length > 0, 'no test has that name');
   // A few at a time: with all of them at once, a small computer is too slow for the time limits.
